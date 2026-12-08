@@ -386,7 +386,7 @@ body.mp-open #mp-tab{display:none}
         <ul class="feed-list" id="host-feed-list"></ul>
       </div>
       <div style="display:flex;gap:8px;margin-top:1.5rem;padding-top:1rem;border-top:.5px solid var(--border)">
-        <button class="btn btn-ghost btn-sm" onclick="hostReset()" style="color:var(--text3)">Reset session</button>
+        <button class="btn btn-ghost btn-sm" onclick="hostNewRound()">New round</button><button class="btn btn-ghost btn-sm" onclick="hostReset()" style="color:var(--text3)">Reset session</button>
         <button class="btn btn-ghost btn-sm" id="reset-undo-btn" onclick="undoReset()" style="display:none;border-color:var(--gold-border);color:var(--gold)">↩ Undo reset</button>
       </div>
 
@@ -723,7 +723,7 @@ function loadCategory(data){
   // Route
   const params=new URLSearchParams(window.location.search);
   if(params.has('cards')) showPage('cards',true);
-  else if(params.has('play')||params.has('player')) showPage('player',true);
+  else if(params.has('play')||params.has('player')){ showPage('player',true); restorePlayerSession(); }
   else showPage('host',true);
 
   if(CLASSIC_BINGO){
@@ -895,6 +895,7 @@ function hostReset(){
   if(db&&sessionKey){
     db.ref(`bingo/sessions/${sessionKey}/players`).remove();
     db.ref(`bingo/sessions/${sessionKey}/bingoClaims`).remove();
+    db.ref(`bingo/sessions/${sessionKey}/round`).set(Date.now());   // tells every player's phone to start a fresh card
   }
   document.getElementById('reset-undo-btn').style.display='';
   showToast('Session reset');
@@ -980,6 +981,7 @@ function applyAutoMark(d){
   let changed=false;
   playerAutoApplied.forEach(id=>{if(!ids.has(id)){playerAutoApplied.delete(id);if(playerDaubed.has(id)){playerDaubed.delete(id);changed=true;}}});
   playerCells.forEach(c=>{if(!c.free&&ids.has(c.id)&&!playerAutoApplied.has(c.id)){playerAutoApplied.add(c.id);if(!playerDaubed.has(c.id)){playerDaubed.add(c.id);changed=true;}}});
+  if(changed)savePlayerState();
   if(playerCells.length&&document.getElementById('player-bingo-card')&&changed)renderPlayerCard();
   else if(playerCells.length)updatePlayerStatus();
 }
@@ -1046,6 +1048,7 @@ function hostReset(){
   if(db&&sessionKey){
     db.ref(`bingo/sessions/${sessionKey}/players`).remove();
     db.ref(`bingo/sessions/${sessionKey}/bingoClaims`).remove();
+    db.ref(`bingo/sessions/${sessionKey}/round`).set(Date.now());   // tells every player's phone to start a fresh card
   }
   syncCalled();
 
@@ -1238,7 +1241,7 @@ let generatedCards=[];
 // sessionOffset is randomised fresh every page load so card #1 always looks
 // different — but stays stable within a single session so digital and printed
 // cards generated in the same run stay in sync.
-const sessionOffset=Math.floor(Math.random()*2147483647);
+let sessionOffset=Math.floor(Math.random()*2147483647);
 function seededRng(seed){let s=seed;return()=>{s=(s*1664525+1013904223)&0xffffffff;return(s>>>0)/0xffffffff;};}
 function generateCard(num){
   const rng=seededRng((num*31337+17+sessionOffset)&0x7fffffff),pool=[...allSongs];
@@ -1358,9 +1361,64 @@ function loadPlayerCard(){
   document.getElementById('player-card-screen').style.display='';
   document.getElementById('player-info-label').textContent=`${name} \u00b7 Card #${playerCardNum}`;
   document.getElementById('bingo-shout').classList.remove('show');
-  playerAutoApplied=new Set();
-  renderPlayerCard();
+  playerAutoApplied=new Set();playerRound=latestRound;
+  renderPlayerCard();savePlayerState();watchRound();
   if(db)db.ref(`bingo/sessions/${sessionKey}/autoMark`).once('value').then(sn=>applyAutoMark(sn.val()));
+}
+// ── KEEP THE PLAYER'S CARD: a phone often reloads the page when the browser is left, so the card, its numbers and every daub are saved on the phone and put back
+function playerStoreKey(){return 'bingo_player_'+categoryId+'_'+(new URLSearchParams(location.search).get('session')||'default');}
+let playerRound=null,latestRound=null;
+function hostNewRound(){
+  if(!confirm('Start a new round? Every player gets a fresh card and the played songs clear.'))return;
+  hostReset();
+  showToast('New round \u2014 players are getting fresh cards');
+}
+function watchRound(){
+  if(!db||window._roundWatch)return;window._roundWatch=true;
+  db.ref(`bingo/sessions/${sessionKey}/round`).on('value',sn=>{
+    const rv=sn.val()?String(sn.val()):'';
+    latestRound=rv;
+    if(!playerCells.length)return;
+    if(playerRound===null){playerRound=rv;savePlayerState();return;}
+    if(rv!==playerRound)playerFreshCard(rv);
+  });
+}
+function playerFreshCard(rv){
+  playerRound=rv;
+  sessionOffset=Math.floor(Math.random()*2147483647);
+  playerCardNum=Math.floor(Math.random()*9999)+1;
+  playerCells=generateCard(playerCardNum);
+  playerDaubed=new Set();playerAutoApplied=new Set();
+  fbWritePlayer(playerName,playerCardNum);
+  document.getElementById('player-info-label').textContent=`${playerName} \u00b7 Card #${playerCardNum}`;
+  document.getElementById('bingo-shout').classList.remove('show');
+  renderPlayerCard();savePlayerState();
+  if(db)db.ref(`bingo/sessions/${sessionKey}/autoMark`).once('value').then(sn=>applyAutoMark(sn.val()));
+  showToast('New round \u2014 here is your fresh card!');
+}
+function savePlayerState(){
+  try{
+    if(!playerCells.length||!playerName)return;
+    localStorage.setItem(playerStoreKey(),JSON.stringify({name:playerName,cardNum:playerCardNum,offset:sessionOffset,round:playerRound,daubed:Array.from(playerDaubed),auto:Array.from(playerAutoApplied),t:Date.now()}));
+  }catch(e){}
+}
+function restorePlayerSession(){
+  try{
+    const raw=localStorage.getItem(playerStoreKey());if(!raw)return false;
+    const st=JSON.parse(raw);
+    if(!st||!st.name||!st.cardNum||Date.now()-(st.t||0)>12*3600*1000)return false;
+    sessionOffset=st.offset;playerName=st.name;playerCardNum=st.cardNum;playerRound=(st.round===undefined?null:st.round);
+    playerCells=generateCard(playerCardNum);
+    playerDaubed=new Set(st.daubed||[]);playerAutoApplied=new Set(st.auto||[]);
+    fbWritePlayer(playerName,playerCardNum);
+    document.getElementById('player-entry-screen').style.display='none';
+    document.getElementById('player-card-screen').style.display='';
+    document.getElementById('player-info-label').textContent=`${playerName} \u00b7 Card #${playerCardNum}`;
+    document.getElementById('bingo-shout').classList.remove('show');
+    renderPlayerCard();watchRound();
+    if(db)db.ref(`bingo/sessions/${sessionKey}/autoMark`).once('value').then(sn=>applyAutoMark(sn.val()));
+    return true;
+  }catch(e){return false;}
 }
 function renderPlayerCard(){
   const wrap=document.getElementById('player-bingo-card');
@@ -1380,11 +1438,11 @@ function renderPlayerCard(){
 }
 function playerDaub(id){
   if(playerDaubed.has(id))playerDaubed.delete(id);else playerDaubed.add(id);
-  renderPlayerCard();
+  renderPlayerCard();savePlayerState();
 }
 function playerDaubFree(){
   if(playerDaubed.has('free'))playerDaubed.delete('free');else playerDaubed.add('free');
-  renderPlayerCard();
+  renderPlayerCard();savePlayerState();
 }
 function updatePlayerStatus(){
   document.getElementById('player-status').textContent=`${playerDaubed.size} of 25 squares daubed. `+(playerAutoOn?'Auto-mark is on \u2014 squares fill in as songs are played.':'Tap squares as songs are called.');
