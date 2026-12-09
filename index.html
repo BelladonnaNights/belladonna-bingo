@@ -211,6 +211,12 @@ html{scrollbar-width:thin;scrollbar-color:#c9a84c transparent}
 ::-webkit-scrollbar-thumb:hover{background:#f5df90}
 * { scrollbar-width:thin; scrollbar-color:#c9a84c transparent; }
 html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!important}
+#checkin-drop{position:fixed;top:0;left:50%;transform:translate(-50%,-120%);z-index:9000;width:min(92vw,420px);box-sizing:border-box;padding:14px 40px 14px 18px;background:linear-gradient(135deg,#c9a84c 0%,#f5df90 45%,#c9a84c 70%,#e2b84a 100%);color:#1a1405;border-radius:0 0 14px 14px;box-shadow:0 8px 24px rgba(0,0,0,.45);transition:transform .45s ease;font-family:inherit}
+#checkin-drop.show{transform:translate(-50%,0)}
+#checkin-drop .ci-t{font-weight:700;font-size:1rem;margin:0 0 2px}
+#checkin-drop .ci-s{font-size:.82rem;margin:0 0 10px;opacity:.8}
+#checkin-drop .ci-x{position:absolute;top:6px;right:8px;background:none;border:0;color:#1a1405;font-size:1.2rem;line-height:1;cursor:pointer;padding:4px 8px}
+#checkin-drop .ci-y{background:#1a1405;color:#f5df90;border:0;border-radius:8px;padding:7px 22px;font-weight:700;cursor:pointer;font-family:inherit}
 </style>
 </head>
 <body>
@@ -642,6 +648,28 @@ function loadShiftsCancelledBingo(){
     applyCheckoutCancellations();
   }).catch(function(e){ console.warn('Could not load shifts:', e); });
 }
+// ── Check-in reminder: a gold box drops from the top for a host who has a shift today. Yes or X hides it for the rest of the day. ──
+function checkinKey(){ return 'bella_checkin_prompt_' + todayKeyBingo() + '_' + ((bingoUserProfile && bingoUserProfile.name) || ''); }
+function closeCheckinPrompt(){
+  try{ localStorage.setItem(checkinKey(), '1'); }catch(e){}
+  var b = document.getElementById('checkin-drop');
+  if(b){ b.classList.remove('show'); setTimeout(function(){ if(b.parentNode) b.parentNode.removeChild(b); }, 500); }
+}
+function maybeCheckinPrompt(){
+  if(document.getElementById('checkin-drop')) return;
+  var myName = bingoUserProfile && bingoUserProfile.name;
+  if(!myName || !scheduleEntries || !scheduleEntries.length) return;
+  try{ if(localStorage.getItem(checkinKey())) return; }catch(e){}
+  var today = todayKeyBingo();
+  var mine = scheduleEntries.filter(function(e){ return e.date === today && e.host === myName && !e.cancelled; });
+  if(!mine.length) return;
+  var v = venues.filter(function(x){ return x.id === mine[0].venueId; })[0];
+  var b = document.createElement('div');
+  b.id = 'checkin-drop';
+  b.innerHTML = '<button class="ci-x" type="button" aria-label="Close" onclick="closeCheckinPrompt()">&times;</button><p class="ci-t">Have you checked in?</p><p class="ci-s">You have a shift today' + (v && v.name ? ' at ' + v.name.replace(/</g,'&lt;') : '') + '.</p><button class="ci-y" type="button" onclick="closeCheckinPrompt()">Yes</button>';
+  document.body.appendChild(b);
+  setTimeout(function(){ b.classList.add('show'); }, 50);
+}
 function normVenueBingo(s){ return (s||'').toLowerCase().trim().replace(/[^a-z0-9]+/g,' ').trim(); }
 function applyCheckoutCancellations(){
   if(!shiftsCancelledBingo.length || !scheduleEntries.length) return;
@@ -790,6 +818,7 @@ function startBingoDataListeners(){
         scheduleEntries.sort(function(a,b) { return a.date.localeCompare(b.date); });
         applyCheckoutCancellations();
         renderTimeline();
+        maybeCheckinPrompt();
         renderGrid(); // re-sort the category grid now that tonight's schedule is in
       });
       // Host roster — mirrored from HQ's Firestore roster into this same
