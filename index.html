@@ -355,11 +355,20 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
           <div class="form-hint">Puts a star next to the title on this page. It never prints on the cards.</div>
         </div>
         <div class="form-group">
-          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-family:var(--cinzel);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--gold)">
-            <input type="checkbox" id="f-classic-bingo" style="accent-color:var(--gold);width:15px;height:15px">
-            Classic Bingo (B-I-N-G-O numbers instead of songs)
-          </label>
-          <div class="form-hint">Check this for a traditional numbered bingo card. No song list needed — numbers 1–75 are generated automatically.</div>
+          <label class="form-label">Bingo type</label>
+          <select class="form-input" id="f-bingo-type" onchange="bingoTypeChanged()">
+            <option value="music">Music Bingo (songs from a Vault list)</option>
+            <option value="classic">Classic Bingo (B-I-N-G-O numbers, ball cage)</option>
+            <option value="themed">Themed Bingo (words, phrases, emojis or pictures, card draw)</option>
+          </select>
+          <input type="checkbox" id="f-classic-bingo" style="display:none">
+          <div class="form-hint" id="bingo-type-hint"></div>
+        </div>
+        <div class="form-group" id="themed-items-group" style="display:none">
+          <label class="form-label">Themed items <span style="color:var(--text3);font-weight:400;text-transform:none;letter-spacing:0">(one per line)</span></label>
+          <textarea class="form-input" id="f-themed-items" rows="10" oninput="themedCount()"></textarea>
+          <div id="themed-count" style="font-size:11px;color:var(--text3);margin-top:4px"></div>
+          <div class="form-hint">Each line is one card: a word, a phrase or an emoji. For a picture, add its link after a | (example: Pumpkin | https://...). To keep a private note for yourself, add it after || and it will not show on cards. At least 25 lines.</div>
         </div>
         <div class="form-group">
           <label class="form-label">Spotify playlist URL <span style="color:var(--text3);font-weight:400;text-transform:none;letter-spacing:0">(optional)</span></label>
@@ -953,6 +962,7 @@ function normVaultName(n) { return String(n || '').toLowerCase().replace(/[^a-z0
 function vaultListByName(name) { var k = normVaultName(name); if (!k) return null; return vaultLists.find(function(l) { return normVaultName(l.name) === k; }) || null; }
 function vaultLinkLabel(c) {
   if (c.classicBingo) return 'Classic';
+  if (c.themedBingo) return 'Themed';
   if (!c.vaultListId) return 'Not linked to a Vault list';
   var l = vaultLists.find(function(x) { return x.id === c.vaultListId; });
   return l ? 'Vault: ' + l.name : (vaultListsFrom ? 'Vault list missing' : 'Vault linked');
@@ -1042,7 +1052,7 @@ function autoLinkByName() {
   if (!vaultLists.length) { showToast('Vault lists haven’t loaded yet'); return; }
   var n = 0;
   categories.forEach(function(c) {
-    if (c.classicBingo || c.vaultListId) return;
+    if (c.classicBingo || c.themedBingo || c.vaultListId) return;
     var l = vaultListByName(c.title); if (!l) return;
     n++;
     db.ref('bingo/landing/categories/' + c.id).update({ vaultListId: l.id, songs: vaultSongsToText(l.songs) });
@@ -1241,7 +1251,7 @@ function renderGrid() {
       ? '<img class="cat-banner" src="' + c.image + '" alt="' + c.title + '" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\'"><div class="cat-banner-placeholder" style="display:none"><span>' + c.title + '</span></div>'
       : '<div class="cat-banner-placeholder"><span>' + c.title + '</span></div>';
     var scheduledHTML = scheduledIds.indexOf(c.id) !== -1 ? '<span class="cat-genre" style="background:rgba(58,170,106,.18);border-color:rgba(58,170,106,.4);color:#3aaa6a">Tonight</span>' : '';
-    var genreHTML = c.classicBingo ? '<span class="cat-genre" style="background:rgba(201,168,76,.2);border-color:var(--gold-border2);color:var(--gold2)">Classic Bingo</span>' : (genres.length ? '<span class="cat-genre">' + genres[0] + '</span>' : '');
+    var genreHTML = c.themedBingo ? '<span class="cat-genre" style="background:rgba(201,168,76,.2);border-color:var(--gold-border2);color:var(--gold2)">Themed Bingo</span>' : c.classicBingo ? '<span class="cat-genre" style="background:rgba(201,168,76,.2);border-color:var(--gold-border2);color:var(--gold2)">Classic Bingo</span>' : (genres.length ? '<span class="cat-genre">' + genres[0] + '</span>' : '');
     var comingHTML = !isLive ? '<span class="cat-coming">Coming soon</span>' : '';
     var arrowHTML = isLive ? '<div class="cat-arrow">→</div>' : '';
     var href = isLive ? appUrl : '#';
@@ -1329,9 +1339,24 @@ function renderAdminList() {
 }
 
 function updateSongCount() { vaultSelectChanged(); }
+function bingoTypeChanged() {
+  var t = document.getElementById('f-bingo-type').value;
+  document.getElementById('f-classic-bingo').checked = (t === 'classic');
+  document.getElementById('song-source-group').style.display = (t === 'music') ? '' : 'none';
+  document.getElementById('themed-items-group').style.display = (t === 'themed') ? '' : 'none';
+  document.getElementById('bingo-type-hint').textContent = t === 'classic' ? 'Numbers 1\u201375 are made automatically. The host calls them with the ball cage.' : (t === 'themed' ? 'Cards are drawn from your list on the TV with the card draw.' : 'Songs come from a Vault list and are played from the media player.');
+  if (t === 'themed') themedCount();
+}
+document.addEventListener('DOMContentLoaded', function(){ bingoTypeChanged(); });
+function themedCount() {
+  var n = (document.getElementById('f-themed-items').value || '').split(/\r?\n/).map(function(x){return x.trim();}).filter(Boolean).length;
+  var el = document.getElementById('themed-count'); el.textContent = n + ' item' + (n === 1 ? '' : 's') + (n < 25 ? ' \u2014 need at least 25 to play' : ''); el.style.color = n >= 25 ? '#4a9' : '#e05050';
+}
 function resetForm() {
   ['edit-id','f-title','f-group','f-genre','f-image','f-square-image','f-songs','f-spotify','f-spotify-qr','f-vm-description','f-vm-banner'].forEach(function(id){ document.getElementById(id).value = ''; });
   document.getElementById('f-classic-bingo').checked = false;
+  document.getElementById('f-themed-items').value = '';
+  document.getElementById('f-bingo-type').value = 'music'; bingoTypeChanged();
   document.getElementById('f-full-catalog').checked = false;
   document.getElementById('f-vm-show').checked = false;
   document.getElementById('f-status').value = 'live';
@@ -1353,14 +1378,16 @@ function editCategory(id) {
   document.getElementById('f-genre').value = getGenres(c).join(', ');
   document.getElementById('f-image').value = c.image || '';
   document.getElementById('f-square-image').value = c.squareImage || '';
-  document.getElementById('f-songs').value = c.songs || '';
-  var matched = !c.vaultListId && !c.classicBingo ? vaultListByName(c.title) : null;
+  document.getElementById('f-songs').value = c.themedBingo ? '' : (c.songs || '');
+  document.getElementById('f-themed-items').value = c.themedBingo ? (c.songs || '') : '';
+  var matched = !c.vaultListId && !c.classicBingo && !c.themedBingo ? vaultListByName(c.title) : null;
   populateVaultSelect(c.vaultListId || (matched ? matched.id : ''));
   document.getElementById('f-song-format').value = c.songFormat === 'artist' ? 'artist' : 'show';
   document.getElementById('f-spotify').value = c.spotifyUrl || '';
   document.getElementById('f-spotify-qr').value = c.spotifyQrUrl || '';
   document.getElementById('f-status').value = c.status || 'live';
   document.getElementById('f-classic-bingo').checked = !!(c.classicBingo);
+  document.getElementById('f-bingo-type').value = c.classicBingo ? 'classic' : (c.themedBingo ? 'themed' : 'music'); bingoTypeChanged();
   document.getElementById('f-full-catalog').checked = !!c.fullCatalog;
   document.getElementById('f-vm-show').checked = !!(c.venueMenu && c.venueMenu.show);
   document.getElementById('f-vm-description').value = (c.venueMenu && c.venueMenu.description) || '';
@@ -1391,12 +1418,17 @@ function renderWhereShows(c) {
 function saveCategory() {
   var title = document.getElementById('f-title').value.trim();
   if (!title) { showToast('Title required'); return; }
-  var isClassic = document.getElementById('f-classic-bingo').checked;
+  var isThemed = document.getElementById('f-bingo-type').value === 'themed';
+  var isClassic = !isThemed && document.getElementById('f-bingo-type').value === 'classic';
   var songs = document.getElementById('f-songs').value.trim();   // only the older typed-in songs, if this category had any
   var sel = document.getElementById('f-vault-list').value;
   var songFormat = document.getElementById('f-song-format').value === 'artist' ? 'artist' : 'show';
   var vaultListId = null;
-  if (!isClassic) {
+  if (isThemed) {
+    songs = document.getElementById('f-themed-items').value.split(/\r?\n/).map(function(x){return x.trim();}).filter(Boolean).join('\n');
+    var tn = songs ? songs.split('\n').length : 0;
+    if (tn < 25) { showToast('Themed Bingo needs at least 25 items (you have ' + tn + ')'); return; }
+  } else if (!isClassic) {
     if (sel === '__new__') { vaultListId = '__new__'; }
     else if (sel) {
       var vl = vaultLists.find(function(x){return x.id===sel;});
@@ -1418,7 +1450,7 @@ function saveCategory() {
     description: document.getElementById('f-vm-description').value.trim(),
     bannerUrl: document.getElementById('f-vm-banner').value.trim()
   };
-  var catData = {id:id, title:title, genres:genres, genre:genres[0]||'', image:document.getElementById('f-image').value.trim(), squareImage:document.getElementById('f-square-image').value.trim(), songs:songs, spotifyUrl:document.getElementById('f-spotify').value.trim(), spotifyQrUrl:document.getElementById('f-spotify-qr').value.trim(), status:document.getElementById('f-status').value, order:order, classicBingo:isClassic, venueMenu:venueMenu, vaultListId:(vaultListId && vaultListId!=='__new__') ? vaultListId : null, songFormat:songFormat, group:(document.getElementById('f-group').value.trim() || null)};
+  var catData = {id:id, title:title, genres:genres, genre:genres[0]||'', image:document.getElementById('f-image').value.trim(), squareImage:document.getElementById('f-square-image').value.trim(), songs:songs, spotifyUrl:document.getElementById('f-spotify').value.trim(), spotifyQrUrl:document.getElementById('f-spotify-qr').value.trim(), status:document.getElementById('f-status').value, order:order, classicBingo:isClassic, themedBingo:isThemed, venueMenu:venueMenu, vaultListId:(vaultListId && vaultListId!=='__new__') ? vaultListId : null, songFormat:songFormat, group:(document.getElementById('f-group').value.trim() || null)};
   // unified:true on brand-new categories so they show up in this same
   // library view immediately — that view only shows categories that have
   // been through the unification process, and a category made fresh here
