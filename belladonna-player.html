@@ -2000,9 +2000,6 @@ html.p-narrow .np-right{display:none}
         </div>
       </div>
       <div class="sidebar-nav">
-        <div class="nav-item bb-navonly" id="nav-bingohome" onclick="bhShow()">
-          <span class="nav-icon">◈</span> Bingo Playlists
-        </div>
         <div class="nav-item active" id="nav-player" onclick="showView('player')">
           <span class="nav-icon">♪</span> Now Playing
         </div>
@@ -2119,6 +2116,8 @@ html.p-narrow .np-right{display:none}
             </div>
             <div class="pl-controls" id="pl-controls" style="display:none;">
               <button class="btn-sm" id="btn-clean-toggle" onclick="toggleCleanMode()" title="Toggle between explicit and clean versions">🅴 Explicit</button>
+              <button class="btn-sm" id="btn-bb-pl-reshuffle" onclick="bbPLReshuffle()" style="display:none;">⇄ Reshuffle</button>
+              <button class="btn-sm" id="btn-bb-pl-play" onclick="bbPLPlay()" style="display:none;">▶ Play shuffled</button>
               <button class="btn-sm" id="btn-shuffle" onclick="toggleShuffle()">⇄ Shuffle</button>
               <button class="btn-sm" id="btn-reset-order" onclick="resetOrder()" style="display:none;">↺ Reset Order</button>
               <button class="btn-sm" id="btn-reset-bulk-order" onclick="resetToBulkOrder()" style="display:none;" title="Restore order from Bulk Add list">≡ Bulk Order</button>
@@ -2141,18 +2140,6 @@ html.p-narrow .np-right{display:none}
       </div>
 
       <!-- Playlists Grid View -->
-      <div class="view" id="view-bingohome">
-        <div class="view-scroll">
-          <div id="bh-listpage">
-            <div class="pl-title">Bingo Playlists</div>
-            <div class="bh-sub">Pick a playlist to see its songs</div>
-            <input id="bh-search" class="sidebar-search-input" placeholder="Search…" autocomplete="off" oninput="bhRender()" style="width:100%;box-sizing:border-box;margin-top:12px;">
-            <div id="bh-grid"></div>
-          </div>
-          <div id="bh-detail" style="display:none"></div>
-        </div>
-      </div>
-
       <div class="view" id="view-playlists">
         <div class="view-scroll">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
@@ -4208,7 +4195,7 @@ async function createPlaylist() {
 // browser's localStorage quota (5-10MB), which throws QuotaExceededError
 // and aborts the write with ZERO visible error unless you check console.
 function playlistsForLocalStorage() {
-  return S.playlists.map(p => ({
+  return S.playlists.filter(p => !p.fromCategory).map(p => ({
     ...p,
     tracks: (p.tracks||[]).map(t => { const { artUrl, ...rest } = t; return rest; })
   }));
@@ -4216,6 +4203,7 @@ function playlistsForLocalStorage() {
 
 async function savePL(pl) {
   if (!pl?.id) return;
+  if (pl.fromCategory) return; // Vault playlists are rebuilt from The Vault — nothing to save
   if (!plCanEdit(pl)) { toast("You don't have permission to edit this playlist"); return; }
   // Always save full version to localStorage FIRST, as the immediate local
   // source of truth — this guarantees order survives a refresh even if the
@@ -7796,16 +7784,18 @@ if (!db) setTimeout(() => toast('Firebase not configured — sync disabled', 500
     });
     var tracks=shuffle(r.found.map(function(f){ return Object.assign({},f.track,{_bingo:{title:f.song.title,artist:f.song.artist}}); }));
     S.currentPL={id:'__shuffle__',name:'🎱 '+(req.title||'Bingo'),type:'bingo',tracks:tracks};
+    try{ bbEnrichNeeded(tracks); }catch(e){}
     S.shuffle=true; S.shuffledIndices=null; S.trackIdx=-1; S.track=null;
     built=true; window.__bbMissing=r.missing; window.__bbMatched=tracks.length;
     try{ renderSidePlaylists(); if(force&&!document.querySelector('#view-bingohome.active')) showView('player'); renderUpNext(); }catch(e){}
     status();
-    try{ if(window.bhCur&&document.getElementById('bh-detail').style.display!=='none') bhOpen(window.bhCur,true); }catch(e){}
     if(typeof toast==='function') toast('🎱 '+tracks.length+' of '+req.songs.length+' songs found — press ▶ to shuffle',4000);
   }
   function status(){
     var needs=false;
-    post({type:'bb-status',library:(S.library||[]).length,matched:window.__bbMatched||0,total:req?req.songs.length:0,missing:window.__bbMissing||[],built:built,
+    var fc=S.currentPL&&S.currentPL.fromCategory?S.currentPL:null;
+    if(fc){ window.__bbMatched=fc.tracks.filter(function(x){return x._matched;}).length; window.__bbMissing=fc.tracks.filter(function(x){return !x._matched;}).map(function(x){return x.title+(x.artist?' – '+x.artist:'');}); built=true; }
+    post({type:'bb-status',library:(S.library||[]).length,matched:window.__bbMatched||0,total:fc?fc.tracks.length:(req?req.songs.length:0),missing:window.__bbMissing||[],built:built,
       folder:window.__bbFolderName||null,needsFolder:!(S.library||[]).length});
   }
   // keep watching the library while it loads / enriches, rebuild when it settles
@@ -7821,9 +7811,9 @@ if (!db) setTimeout(() => toast('Firebase not configured — sync disabled', 500
   window.addEventListener('message',function(e){
     if(e.origin!==location.origin) return;
     var m=e.data||{};
-    if(m.type==='bb-load'){ req={title:m.title,songs:m.songs||[]}; built=false; watch(); build(true); status(); window.__bbTarget={id:m.listId||'',title:m.title||''}; bhOpenTarget(true); }
+    if(m.type==='bb-load'){ req={title:m.title,songs:m.songs||[]}; window.__bbTarget={id:m.listId||'',title:m.title||''}; bbOpenTarget(); status(); }
     else if(m.type==='bb-ptheme'){ try{localStorage.setItem('bb_player_theme',m.theme==='light'?'light':'dark');}catch(e){} setTheme(m.theme==='light'?'light':'dark'); }
-    else if(m.type==='bb-reshuffle'){ build(true); }
+    else if(m.type==='bb-reshuffle'){ window.bbReshuffle(); }
     else if(m.type==='bb-quick'){ if(typeof quickLoadFolder==='function') quickLoadFolder(); }
     else if(m.type==='bb-folder-picked'){ if(typeof quickLoadFolder==='function') quickLoadFolder(); }
     else if(m.type==='bb-pick'){ if(typeof loadFolder==='function') loadFolder(); }
@@ -7893,84 +7883,105 @@ if (!db) setTimeout(() => toast('Firebase not configured — sync disabled', 500
     try{ localStorage.setItem('bb_player_theme',t); }catch(e){}
     setTheme(t); post({type:'bb-ptheme',theme:t});
   };
-  // ── Bingo playlists page (built from the lists in The Vault) ──
-  window.bhCur=null;
-  function matchFor(list){ var keep=req; req={songs:list}; var r; try{ r=match(); }finally{ req=keep; } return r; }
-  function bhLists(){
-    var out=[], v=S.vaultLists||{};
-    Object.keys(v).forEach(function(id){ var l=v[id]; if(!l||l.archived||l.showOnPlayer===false) return; out.push({id:id,name:l.name||id,order:Number(l.order)||0}); });
-    out.sort(function(a,b){ return (a.order-b.order)||a.name.localeCompare(b.name); });
-    return out;
+  // ── Bingo playlists: every list from The Vault is a playlist in the sidebar's Bingo section ──
+  function bbShuffleArr(a){ for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i]; a[i]=a[j]; a[j]=t; } return a; }
+  function bbEnsureVaultPLs(){
+    var v=S.vaultLists||{}; if(!Object.keys(v).length) return;
+    var cur=S.playlists||[], byV={}, out=[];
+    cur.forEach(function(p){ if(p.fromCategory&&p._vaultId) byV[p._vaultId]=p; else if(p.scope!=='admin-bingo') out.push(p); });
+    var lists=[]; Object.keys(v).forEach(function(id){ var l=v[id]; if(!l||l.archived||l.showOnPlayer===false) return; lists.push({id:id,l:l,order:Number(l.order)||0,name:l.name||id}); });
+    lists.sort(function(a,b){ return (a.order-b.order)||a.name.localeCompare(b.name); });
+    lists.forEach(function(x,n){
+      var pl=byV[x.id], sig=(x.l.sig||'')+'|'+x.name;
+      if(!pl) pl={id:'vault_'+x.id,_vaultId:x.id,name:x.name,scope:'admin-bingo',type:'bingo',fromCategory:true,order:n,tracks:[]};
+      pl.name=x.name; pl.order=n;
+      if(pl.timer==null){ try{ var tm=JSON.parse(localStorage.getItem('bb_vault_timers')||'{}')[x.id]; if(tm!=null) pl.timer=tm; }catch(e){} }
+      if(pl._sig!==sig){
+        var old={}; (pl.tracks||[]).forEach(function(t){ old[t._bingo.title+'\u0001'+t._bingo.artist]=t; });
+        var songs=Object.keys(x.l.songs||{}).map(function(k){ return x.l.songs[k]; }).filter(function(s){ return s&&s.t; });
+        var kept=[], fresh=[], seen={};
+        songs.forEach(function(s,i){ var k=s.t+'\u0001'+(s.a||''); seen[k]=1; var t=old[k];
+          if(t) kept.push(t); else fresh.push({id:'vt_'+x.id+'_'+i,filename:'',title:s.t,artist:s.a||'',album:'',duration:0,artUrl:null,_bingo:{title:s.t,artist:s.a||''},_ts:'',_matched:false}); });
+        var ordered=(pl.tracks||[]).filter(function(t){ return seen[t._bingo.title+'\u0001'+t._bingo.artist]; });
+        pl.tracks=ordered.concat(fresh); pl._sig=sig; pl._matchSig=null;
+        if(S.library&&S.library.length) try{ syncPlaylistTracksFromLibrary(pl); }catch(e){}
+      }
+      out.push(pl);
+    });
+    S.playlists=out;
   }
-  window.bhShow=function(){
-    document.querySelectorAll('.view').forEach(function(el){ el.classList.remove('active'); });
-    document.querySelectorAll('.nav-item').forEach(function(el){ el.classList.remove('active'); });
-    var v=document.getElementById('view-bingohome'); if(v) v.classList.add('active');
-    var n=document.getElementById('nav-bingohome'); if(n) n.classList.add('active');
-    var cvb=document.getElementById('col-vis-bar'); if(cvb) cvb.style.display='none';
-    window.bhBack(true);
-  };
-  window.bhBack=function(keepOpen){
-    var d=document.getElementById('bh-detail'), l=document.getElementById('bh-listpage'); if(!d||!l) return;
-    if(keepOpen===true&&d.style.display!=='none') return;
-    d.style.display='none'; l.style.display=''; window.bhCur=null; bhRender();
-  };
-  window.bhRender=function(){
-    var g=document.getElementById('bh-grid'); if(!g) return;
-    if(!Object.keys(S.vaultLists||{}).length){ g.innerHTML='<div class="bh-empty">Loading the playlists from The Vault…</div>'; return; }
-    var q=((document.getElementById('bh-search')||{}).value||'').toLowerCase();
-    var items=bhLists().filter(function(x){ return !q||x.name.toLowerCase().indexOf(q)>-1; });
-    if(!items.length){ g.innerHTML='<div class="bh-empty">'+(q?'No playlists match.':'No playlists are set to show here yet. In The Vault, tick “Show on Bingo Media Player” on a bingo list.')+'</div>'; return; }
-    var tgt=window.__bbTargetId||'';
-    g.innerHTML=items.map(function(x){ return '<button class="bh-card'+(x.id===tgt?' bh-now':'')+'" data-id="'+esc(x.id)+'">'+esc(x.name)+'</button>'; }).join('');
-  };
-  document.addEventListener('click',function(e){ var c=e.target.closest&&e.target.closest('#bh-grid .bh-card'); if(c) bhOpen(c.getAttribute('data-id')); });
-  window.bhOpen=function(id,quiet){
-    var l=(S.vaultLists||{})[id]; if(!l) return;
-    window.bhCur=id;
-    var songs=Object.keys(l.songs||{}).map(function(k){ return l.songs[k]; }).filter(function(x){ return x&&x.t; });
-    var libN=(S.library||[]).length, ok={}, nFound=0;
-    if(libN){ var r=matchFor(songs.map(function(s){ return {title:s.t,artist:s.a||'',ts:''}; })); r.found.forEach(function(f){ ok[f.song.title+'\u0001'+f.song.artist]=1; }); nFound=r.found.length; }
-    var info=songs.length+' song'+(songs.length===1?'':'s')+(libN?' · '+nFound+' found in your music folder':' · choose your music folder to see which ones you have');
-    var rows=songs.map(function(s,i){
-      var has=!!ok[s.t+'\u0001'+(s.a||'')];
-      return '<div class="bh-song"><span class="bh-n">'+(i+1)+'</span><span class="bh-t">'+esc(s.t)+(s.a?' <span class="bh-a">– '+esc(s.a)+'</span>':'')+'</span><span class="bh-m'+(has?' ok':'')+'">'+(libN?(has?'✓':'not in library'):'')+'</span></div>';
-    }).join('');
-    document.getElementById('bh-detail').innerHTML=
-      '<div class="bh-head"><button class="btn-sm" onclick="bhBack()">← All playlists</button></div>'+
-      '<div class="bh-name">'+esc(l.name||id)+'</div><div class="bh-sub" style="margin-bottom:12px">'+info+'</div>'+
-      '<div style="display:flex;gap:8px;margin-bottom:14px"><button class="btn-sm" onclick="bhPlay()">▶ Play shuffled</button></div>'+
-      (rows||'<div class="bh-empty">This list has no songs yet.</div>');
-    document.getElementById('bh-listpage').style.display='none';
-    document.getElementById('bh-detail').style.display='';
-    if(!quiet) bhShow();
-  };
-  window.bhPlay=function(){
-    var l=(S.vaultLists||{})[window.bhCur]; if(!l) return;
-    var songs=Object.keys(l.songs||{}).map(function(k){ return l.songs[k]; }).filter(function(x){ return x&&x.t; }).map(function(s){ return {title:s.t,artist:s.a||'',ts:''}; });
-    if(!(S.library||[]).length){ if(typeof toast==='function') toast('Choose your music folder first (top right of this panel)',4000); return; }
-    req={title:l.name,songs:songs}; built=false; watch(); build(true);
-  };
-  function bhFindTarget(){
-    var t=window.__bbTarget; if(!t) return '';
-    var v=S.vaultLists||{};
-    if(t.id&&v[t.id]) return t.id;
-    var n=vnorm(t.title), hit=''; Object.keys(v).forEach(function(id){ if(!hit&&v[id]&&vnorm(v[id].name)===n) hit=id; });
-    return hit;
+  var _rsp=window.renderSidePlaylists;
+  window.renderSidePlaylists=function(){ try{ bbEnsureVaultPLs(); }catch(e){ console.warn(e); } return _rsp.apply(this,arguments); };
+  function bbFindTarget(){
+    var t=window.__bbTarget; if(!t) return null;
+    var pls=(S.playlists||[]).filter(function(p){ return p.fromCategory&&p._vaultId; });
+    var hit=null;
+    if(t.id) hit=pls.filter(function(p){ return p._vaultId===t.id; })[0];
+    if(!hit&&t.title){ var n=vnorm(t.title); hit=pls.filter(function(p){ return vnorm(p.name)===n; })[0]; }
+    return hit||null;
   }
-  function bhOpenTarget(fresh){
+  function bbOpenTarget(){
     var t=window.__bbTarget; if(!t) return;
-    var id=bhFindTarget();
-    if(id){ window.__bbTarget=null; window.__bbTargetId=id; bhOpen(id); }
-    else if(Object.keys(S.vaultLists||{}).length){ window.__bbTarget=null; bhShow(); }
-    else if(fresh){ bhShow(); }
+    var app=document.getElementById('screen-app'); if(!app||!app.classList.contains('active')) return;
+    try{ bbEnsureVaultPLs(); }catch(e){}
+    var pl=bbFindTarget(); if(!pl) return;
+    window.__bbTarget=null; selectPL(pl.id);
   }
   var _svl=window.syncVaultLinks;
-  window.syncVaultLinks=function(){ try{ bhRender(); bhOpenTarget(); }catch(e){} return _svl.apply(this,arguments); };
+  window.syncVaultLinks=function(){ try{ renderSidePlaylists(); bbOpenTarget(); }catch(e){} return _svl.apply(this,arguments); };
   var _sp=window.selectPL;
-  window.selectPL=async function(){ try{ return await _sp.apply(this,arguments); }catch(e){ console.error(e); if(typeof toast==='function') toast('Could not open that playlist: '+(e&&e.message||e),7000); } };
+  window.selectPL=async function(){
+    var r; try{ r=await _sp.apply(this,arguments); }catch(e){ console.error(e); if(typeof toast==='function') toast('Could not open that playlist: '+(e&&e.message||e),7000); return; }
+    var pl=S.currentPL, fc=!!(pl&&pl.fromCategory);
+    ['btn-bb-pl-reshuffle','btn-bb-pl-play'].forEach(function(id){ var b=document.getElementById(id); if(b) b.style.display=fc?'':'none'; });
+    var sb=document.getElementById('btn-shuffle'); if(sb) sb.style.display=fc?'none':'';
+    if(fc){ bbEnrichNeeded(pl.tracks); status(); }
+    var tl=document.getElementById('timer-label-top'); if(tl&&pl){ var tt=pl.timer||(S.settings&&S.settings.timer)||0; tl.textContent=tt?tt+'s':'off'; }
+    return r;
+  };
+  var _st=window.setTimer;
+  window.setTimer=function(sec){
+    var r=_st.apply(this,arguments), pl=S.currentPL;
+    if(pl&&pl.fromCategory&&pl._vaultId){ try{ var m=JSON.parse(localStorage.getItem('bb_vault_timers')||'{}'); m[pl._vaultId]=sec; localStorage.setItem('bb_vault_timers',JSON.stringify(m)); }catch(e){} }
+    return r;
+  };
+  (function(){ var w=document.getElementById('timer-wrap-top'); if(w) w.style.display=''; var l=document.getElementById('timer-label-top'); if(l&&!l.textContent) l.textContent='off'; })();
+  window.bbPLReshuffle=function(){
+    var pl=S.currentPL; if(!pl||!pl.fromCategory){ return; }
+    var playing=!!(S.isPlaying&&S.trackIdx>=0);
+    var keep=playing?S.trackIdx+1:0, t=pl.tracks, head=t.slice(0,keep), rest=t.slice(keep);
+    var ok=bbShuffleArr(rest.filter(function(x){return x._matched;})), miss=rest.filter(function(x){return !x._matched;});
+    pl.tracks=head.concat(ok,miss);
+    S.shuffle=false; S.shuffledIndices=null; if(!playing) S.trackIdx=-1;
+    try{ renderTrackList(); renderUpNext(); }catch(e){}
+    if(typeof toast==='function') toast('⇄ Reshuffled '+(ok.length)+' songs'+(playing?' (after the one playing)':''));
+  };
+  window.bbPLPlay=function(){
+    var pl=S.currentPL; if(!pl||!pl.fromCategory) return;
+    var first=-1; pl.tracks.forEach(function(t,i){ if(first<0&&t._matched&&resolveHandle(t)) first=i; });
+    if(first<0){ if(typeof toast==='function') toast('None of these songs are loaded yet — use “Music folder” at the top of this panel',5000); return; }
+    S.shuffle=false; S.shuffledIndices=null;
+    showView('player'); try{ renderUpNext(); }catch(e){}
+    playAt(first);
+  };
+  // library finished loading (or changed): match this playlist's songs and read tags only for them
+  var lastLibN=-1;
+  setInterval(function(){
+    var n=(S.library||[]).length; if(n===lastLibN) return; lastLibN=n;
+    try{
+      (S.playlists||[]).forEach(function(p){ if(p.fromCategory) syncPlaylistTracksFromLibrary(p); });
+      var pl=S.currentPL; if(pl&&pl.fromCategory){ bbEnrichNeeded(pl.tracks); renderTrackList(); }
+      renderSidePlaylists(); status();
+    }catch(e){}
+  },1000);
   var _ea=window.enterApp;
-  if(_ea) window.enterApp=function(){ var r=_ea.apply(this,arguments); setTimeout(function(){ enforceTheme(); bhShow(); bhOpenTarget(); },400); setTimeout(enforceTheme,1800); return r; };
+  if(_ea) window.enterApp=function(){
+    var r=_ea.apply(this,arguments);
+    setTimeout(function(){ enforceTheme(); bbOpenTarget(); },500);
+    setTimeout(function(){ enforceTheme(); bbOpenTarget(); },2000);
+    setTimeout(async function(){ try{ var h=await window.loadDirectoryHandle(); if(h&&h.queryPermission&&(await h.queryPermission({mode:'read'}))==='granted'&&!(S.library||[]).length&&typeof quickLoadFolder==='function') quickLoadFolder(); }catch(e){} },1200);
+    return r;
+  };
 
   // ── lazy loading: list the folder, but read a song's tags only when it is about to play ──
   // tags are read once, then remembered on this computer — later loads are instant
@@ -8020,7 +8031,25 @@ if (!db) setTimeout(() => toast('Firebase not configured — sync disabled', 500
     }catch(e){}
     return _pa.apply(this,arguments);
   };
-  window.bbReshuffle=function(){ if(req) build(true); else if(typeof toggleShuffle==='function') toggleShuffle(); };
+  // ── only read tags & artwork for the songs this playlist will play (never the whole music folder) ──
+  var _eo=window.enrichTracksInBackground, wantedEnrich={};
+  window.enrichTracksInBackground=function(ids){
+    var keep=(ids||[]).filter(function(id){ return wantedEnrich[id]; });
+    if(!keep.length||!_eo) return Promise.resolve();
+    return _eo(keep);
+  };
+  function bbEnrichNeeded(tracks){
+    if(!_eo) return;
+    var m={}; (S.library||[]).forEach(function(t){ m[t.id]=t; });
+    var ids=[]; tracks.forEach(function(t){ var l=m[t.id]; if(l&&l._needsEnrich&&!wantedEnrich[t.id]){ wantedEnrich[t.id]=1; ids.push(t.id); } });
+    if(!ids.length) return;
+    _eo(ids).then(function(){
+      var pl=S.currentPL; if(!pl||!pl.tracks) return;
+      pl.tracks.forEach(function(t){ var l=m[t.id]; if(l&&!l._needsEnrich){ ['title','artist','album','duration','bpm','artUrl'].forEach(function(k){ if(l[k]!=null&&l[k]!=='') t[k]=l[k]; }); } });
+      try{ renderTrackList(); }catch(e){}
+    }).catch(function(){});
+  }
+  window.bbReshuffle=function(){ if(S.currentPL&&S.currentPL.fromCategory) bbPLReshuffle(); else if(typeof toast==='function') toast('Open a Bingo playlist from the sidebar first'); };
   post({type:'bb-ready'});
   document.documentElement.classList.add('bb-embed');
 })();
