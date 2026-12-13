@@ -5792,6 +5792,9 @@ body.fs .main{height:100vh}
 
 <script>
 var remaining=[];
+(function(){['B','I','N','G','O'].forEach(function(c,ci){for(var n=ci*15+1;n<=ci*15+15;n++)remaining.push({col:c,num:n,label:c+n});});})();
+var ccAll=remaining.slice();
+function ccRem(st,n){var cs={};st.deck.slice(0,n).forEach(function(l){cs[l]=1;});remaining=ccAll.filter(function(b){return !cs[b.label];});}
 var called=[];
 var spinning=false;
 var globeAngle=0;
@@ -6040,6 +6043,7 @@ function ccApply(st){
     document.getElementById('cl').textContent='?';document.getElementById('cn').textContent='\u2014';
     document.getElementById('cb').classList.remove('lit');
   }
+  if(!(n===ccShown+1&&st.revealAt&&st.round===ccRound))ccRem(st,n);
   called=st.deck.slice(0,n).map(function(l){return {col:l[0],num:parseInt(l.slice(1),10),label:l};});
   document.getElementById('cnt').textContent=(75-n)+' remaining';
   document.getElementById('hlabel').textContent=n?'Called: '+n+' of 75':'Called numbers';
@@ -6052,7 +6056,7 @@ function ccApply(st){
   clearTimeout(ccTimer);spinning=true;ccBtn(n);
   var wait=fresh?Math.max(0,Math.min(2500,st.revealAt-(Date.now()+ccOff))):0;
   ccTimer=setTimeout(function(){
-    spinning=false;ccShown=n;
+    spinning=false;ccShown=n;ccRem(st,n);
     var b=called[n-1];
     var cbEl=document.getElementById('cb');
     document.getElementById('cl').textContent=b.col;document.getElementById('cn').textContent=b.num;
