@@ -34,6 +34,10 @@ html,body{height:100%;font-family:var(--font);background:var(--bg2);color:var(--
 .error-title{font-family:var(--cinzel);font-size:18px;letter-spacing:.08em;color:var(--text);margin-bottom:4px}
 .error-sub{font-family:var(--serif);font-style:italic;font-size:15px;color:var(--text2);max-width:400px}
 
+body.classic #host-song-grid,body.classic .top-bar,body.classic #host-feed,body.classic #sidebar-caller{display:none!important}
+.cc-ball{width:42px;height:42px;border-radius:50%;border:1.5px solid var(--gold-border);background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:var(--cinzel);line-height:1}
+.cc-ball b{font-size:9px;color:var(--gold)}.cc-ball span{font-size:16px;font-weight:700;color:var(--text)}
+.cc-ball.newest{border-color:var(--gold);box-shadow:0 0 10px rgba(201,168,76,.45)}
 /* NAV */
 .nav{background:var(--bg);border-bottom:1px solid var(--border2);padding:0 1.5rem;display:flex;align-items:center;flex-wrap:wrap;row-gap:0;position:sticky;top:0;z-index:100;min-height:60px}
 .nav-brand{display:flex;align-items:center;gap:10px;margin-right:1.5rem;white-space:nowrap;text-decoration:none}
@@ -379,6 +383,24 @@ body.mp-open #mp-tab{display:none}
             <span class="auto-clear-label">Clear on tick</span>
           </label>
         </div>
+      </div>
+      <div id="classic-board" style="display:none">
+        <div style="display:flex;gap:26px;align-items:center;flex-wrap:wrap;justify-content:center;padding:6px 0 2px">
+          <div id="cc-ball" style="width:170px;height:170px;border-radius:50%;background:var(--bg);border:3px solid var(--gold-border);display:flex;flex-direction:column;align-items:center;justify-content:center;transition:border-color .3s">
+            <div id="cc-letter" style="font-family:var(--cinzel);font-size:44px;font-weight:700;line-height:1;color:var(--text3)">?</div>
+            <div id="cc-number" style="font-family:var(--cinzel);font-size:70px;font-weight:700;line-height:.95;color:var(--text3)">&mdash;</div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px;min-width:200px">
+            <button id="cc-call" onclick="ccCall()" style="font-family:var(--cinzel);font-size:15px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;background:var(--gold-shine);color:#000;border:none;border-radius:99px;padding:14px 0;cursor:pointer;box-shadow:0 3px 14px rgba(201,168,76,.25)">Call Number</button>
+            <div id="cc-count" style="text-align:center;font-family:var(--cinzel);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--text3)">75 left</div>
+            <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+              <button class="btn btn-ghost btn-sm" onclick="openCaller()">&#8599; Open TV screen</button>
+              <button class="btn btn-ghost btn-sm" onclick="hostNewRound()">New round</button>
+            </div>
+          </div>
+        </div>
+        <div class="section-label" style="margin-top:16px">Called <span id="cc-n" style="color:var(--gold);margin-left:4px">0</span></div>
+        <div id="cc-balls" style="display:flex;flex-wrap:wrap;gap:7px;margin-bottom:1rem"></div>
       </div>
       <div class="song-grid" id="host-song-grid"></div>
       <div class="feed" id="host-feed" style="display:none">
@@ -4595,19 +4617,9 @@ function loadCategory(data){
     // Update search placeholder
     const hs = document.getElementById('host-search');
     if(hs) hs.placeholder='Search numbers…';
-    // Show sidebar caller
-    const sc=document.getElementById('sidebar-caller');
-    if(sc){ sc.style.display='flex'; sc.style.flexDirection='column'; }
-    callerRemaining=[];callerCalled=[];
-    CLASSIC_COLS.forEach((col,ci)=>{
-      const [lo,hi]=CLASSIC_RANGES[ci];
-      for(let n=lo;n<=hi;n++) callerRemaining.push({col,num:n,label:col+n});
-    });
-    for(let i=callerRemaining.length-1;i>0;i--){
-      const j=Math.floor(Math.random()*(i+1));
-      [callerRemaining[i],callerRemaining[j]]=[callerRemaining[j],callerRemaining[i]];
-    }
-    updateSidebarCaller();
+    document.body.classList.add('classic');
+    document.getElementById('htab-caller').style.display='none';
+    document.getElementById('classic-board').style.display='';
   }
   renderHostGrid();renderPrintGrid();updateHostStats();
   setupFirebaseListeners();
@@ -4759,6 +4771,7 @@ function hostReset(){
     db.ref(`bingo/sessions/${sessionKey}/round`).set(Date.now());   // tells every player's phone to start a fresh card
   }
   document.getElementById('reset-undo-btn').style.display='';
+  if(CLASSIC_BINGO){ccFresh();document.getElementById('reset-undo-btn').style.display='none';}
   showToast('Session reset');
 }
 function undoReset(){
@@ -4915,6 +4928,7 @@ function hostReset(){
 
   // Show undo button
   document.getElementById('reset-undo-btn').style.display='';
+  if(CLASSIC_BINGO){ccFresh();document.getElementById('reset-undo-btn').style.display='none';}
   showToast('Session reset');
 }
 
@@ -5359,10 +5373,7 @@ function setupFirebaseListeners(){
   });
   // Classic bingo caller sync — update sidebar when pop-out calls a number
   if(CLASSIC_BINGO){
-    db.ref(`bingo/sessions/${sessionKey}/caller`).on('value',snap=>{
-      const d=snap.val();
-      if(d) updateSidebarCaller(d);
-    });
+    ccListen();
   }
 }
 
@@ -5631,19 +5642,6 @@ document.addEventListener('keydown',e=>{
 let callerRemaining=[], callerCalled=[], callerSpinning=false;
 
 function openCaller(){
-  // Use current state — don't reshuffle if already calling
-  if(!callerRemaining.length&&!callerCalled.length){
-    CLASSIC_COLS.forEach((col,ci)=>{
-      const [lo,hi]=CLASSIC_RANGES[ci];
-      for(let n=lo;n<=hi;n++) callerRemaining.push({col,num:n,label:col+n});
-    });
-    for(let i=callerRemaining.length-1;i>0;i--){
-      const j=Math.floor(Math.random()*(i+1));
-      [callerRemaining[i],callerRemaining[j]]=[callerRemaining[j],callerRemaining[i]];
-    }
-  }
-  // Pass current state to pop-out
-  const remaining=JSON.stringify(callerRemaining);
   const fbConfig=JSON.stringify({
     apiKey:"AIzaSyCIfAE1JGHsUGzzVH2pz1Vyj5b5OhA0tDQ",
     authDomain:"belladonna-hq.firebaseapp.com",
@@ -5741,6 +5739,21 @@ body.fs .globe-outer::after{width:24px;height:24px;bottom:-12px}
 .hball .hl{font-family:'Bebas Neue',sans-serif;font-size:14px;line-height:1;color:var(--gold);transition:font-size .3s}
 .hball .hn{font-family:'Bebas Neue',sans-serif;font-size:22px;line-height:.95;color:var(--gold2);transition:font-size .3s}
 .hball.newest{border-color:var(--gold2);box-shadow:0 0 18px rgba(201,168,76,.4),0 3px 10px rgba(0,0,0,.5)}
+/* TV SIZING — scales to any window */
+.main,body.fs .main{--h:min(15vh,17vw);--s:min(46vw,calc(100vh - 42px - var(--h) - 90px));height:calc(100vh - 42px);padding:1vh 2vw;gap:2vh;justify-content:space-evenly}
+body.fs .main{height:100vh}
+.center-row,body.fs .center-row{gap:3vw;flex-wrap:nowrap;width:100%}
+#globe-wrap.brass,body.fs #globe-wrap.brass,.globe-outer,body.fs .globe-outer{width:var(--s)!important;height:var(--s)!important}
+#globe-wrap.brass canvas,.globe-outer canvas,body.fs .globe-outer canvas{width:100%!important;height:100%!important}
+.current-ball,body.fs .current-ball{width:var(--s);height:var(--s)}
+.ball-col-letter,body.fs .ball-col-letter{font-size:calc(var(--s)*.26)}
+.ball-col-number,body.fs .ball-col-number{font-size:calc(var(--s)*.4)}
+.divider{display:none}
+.history-section{flex:0 0 auto}
+.hrow,body.fs .hrow{justify-content:center;gap:2vw;overflow:hidden;width:100%}
+.hball,body.fs .hball{width:var(--h);height:var(--h);min-width:var(--h)}
+.hball .hl,body.fs .hball .hl{font-size:calc(var(--h)*.22)}
+.hball .hn,body.fs .hball .hn{font-size:calc(var(--h)*.38)}
 </style>
 </head>
 <body>
@@ -5768,7 +5781,6 @@ body.fs .globe-outer::after{width:24px;height:24px;bottom:-12px}
         <div class="ball-col-letter" id="cl">?</div>
         <div class="ball-col-number" id="cn">—</div>
       </div>
-      <button class="callbtn" id="callbtn" onclick="callNext()">Call Number</button>
     </div>
   </div>
   <div class="divider"></div>
@@ -5779,7 +5791,7 @@ body.fs .globe-outer::after{width:24px;height:24px;bottom:-12px}
 </div>
 
 <script>
-var remaining=${remaining};
+var remaining=[];
 var called=[];
 var spinning=false;
 var globeAngle=0;
@@ -5963,6 +5975,7 @@ ${document.getElementById('brass-source').textContent}
 }catch(err){console.warn('Using original caller animation',err);requestAnimationFrame(tick);}
 
 var lastCalledLabel='';
+try{new ResizeObserver(function(){window.dispatchEvent(new Event('resize'));}).observe(document.getElementById('globe-wrap'));}catch(e){}
 // Firebase sync setup
 var fbDb=null;
 (function(){
@@ -5975,38 +5988,8 @@ var fbDb=null;
       try{
         firebase.initializeApp(${fbConfig});
         fbDb=firebase.database();
-        // Listen for caller updates from sidebar
-
-        fbDb.ref('bingo/sessions/${fbSessionKey}/caller').on('value',function(snap){
-          var data=snap.val();
-          if(!data||!data.current)return;
-          var ball=data.current;
-          var ballLabel=ball.col+ball.num;
-          // Sync remaining/called lists
-          var calledSet=new Set(data.called||[]);
-          remaining=remaining.filter(function(b){return !calledSet.has(b.col+b.num);});
-          called=data.called?data.called.map(function(lbl){
-            var col=lbl[0];var num=parseInt(lbl.slice(1));return{col:col,num:num,label:lbl};
-          }):[];
-          // Only update display if this is a new ball (prevents double on self-call)
-          if(ballLabel!==lastCalledLabel){
-            lastCalledLabel=ballLabel;
-            // If sidebar triggered the call, trigger spin animation here too
-            if(!spinning){
-              spinning=true;
-              setTimeout(function(){
-                spinning=false;
-                showBall(ball.col,ball.num);
-                document.getElementById('cnt').textContent=(data.remaining||0)+' remaining';
-                document.getElementById('hlabel').textContent='Called: '+called.length+' of 75';
-                var btn=document.getElementById('callbtn');
-                if(btn){btn.disabled=(data.remaining||0)===0;if((data.remaining||0)===0)btn.textContent='All Called!';}
-              },1900);
-            }
-          }
-          var btn=document.getElementById('callbtn');
-          if(btn&&!spinning)btn.disabled=(data.remaining||0)===0||!!data.spinning;
-        });
+        fbDb.ref('.info/serverTimeOffset').on('value',function(s){ccOff=s.val()||0;});
+        fbDb.ref(CCPATH).on('value',function(snap){ccApply(snap.val());});
       }catch(e){console.warn('Firebase not available',e);}
     };
     document.head.appendChild(s2);
@@ -6027,33 +6010,59 @@ function showBall(col,num){
   while(row.children.length>5)row.removeChild(row.lastChild);
 }
 
-function callNext(){
-  if(!remaining.length||spinning)return;
-  spinning=true;
-  document.getElementById('callbtn').disabled=true;
-  var ball=remaining.shift();
-  called.push(ball);
-  lastCalledLabel=ball.col+ball.num;
-  setTimeout(function(){
-    spinning=false;
-    showBall(ball.col,ball.num);
-    document.getElementById('cnt').textContent=remaining.length+' remaining';
-    document.getElementById('hlabel').textContent='Called: '+called.length+' of 75';
-    document.getElementById('callbtn').disabled=remaining.length===0;
-    if(remaining.length===0)document.getElementById('callbtn').textContent='All Called!';
-    // Sync to Firebase so sidebar updates (template literal fixed)
-    if(fbDb&&fbSessionKey){
-      fbDb.ref('bingo/sessions/'+fbSessionKey+'/caller').set({
-        current:{col:ball.col,num:ball.num},
-        called:called.map(function(b){return b.col+b.num;}),
-        remaining:remaining.length,
-        spinning:false,
-        ts:Date.now()
-      });
-    }
-  },1900);
+var CCPATH='bingo/sessions/${fbSessionKey}/caller';
+var ccOff=0,ccShown=0,ccRound=null,ccTimer=null;
+function ccDeck(){
+  var cols=['B','I','N','G','O'],d=[];
+  cols.forEach(function(c,ci){for(var n=ci*15+1;n<=ci*15+15;n++)d.push(c+n);});
+  for(var i=d.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=d[i];d[i]=d[j];d[j]=t;}
+  return d;
 }
-
+function ccStep(s){
+  if(!s||!s.deck||s.deck.length!==75||s.n==null){s={deck:ccDeck(),n:0,round:Date.now()};}
+  if(s.n>=75)return;
+  return {deck:s.deck,n:s.n+1,round:s.round,revealAt:Date.now()+ccOff+1300};
+}
+function ccBtn(n){}
+function addHist(col,num,newest){
+  var row=document.getElementById('hrow');
+  var mb=document.createElement('div');mb.className='hball'+(newest?' newest':'');
+  mb.innerHTML='<div class="hl">'+col+'</div><div class="hn">'+num+'</div>';
+  row.insertBefore(mb,row.firstChild);
+  while(row.children.length>5)row.removeChild(row.lastChild);
+}
+function ccApply(st){
+  if(!st||!st.deck){ccBtn(0);return;}
+  var n=st.n||0;
+  if(st.round!==ccRound||n<ccShown){
+    ccRound=st.round;ccShown=0;clearTimeout(ccTimer);spinning=false;
+    document.getElementById('hrow').innerHTML='';
+    document.getElementById('cl').textContent='?';document.getElementById('cn').textContent='\u2014';
+    document.getElementById('cb').classList.remove('lit');
+  }
+  called=st.deck.slice(0,n).map(function(l){return {col:l[0],num:parseInt(l.slice(1),10),label:l};});
+  document.getElementById('cnt').textContent=(75-n)+' remaining';
+  document.getElementById('hlabel').textContent=n?'Called: '+n+' of 75':'Called numbers';
+  if(n===ccShown){ccBtn(n);return;}
+  var fresh=(n===ccShown+1)&&st.revealAt;
+  if(!fresh){
+    document.getElementById('hrow').innerHTML='';
+    called.slice(Math.max(0,n-5),n-1).forEach(function(b){addHist(b.col,b.num,false);});
+  }
+  clearTimeout(ccTimer);spinning=true;ccBtn(n);
+  var wait=fresh?Math.max(0,Math.min(2500,st.revealAt-(Date.now()+ccOff))):0;
+  ccTimer=setTimeout(function(){
+    spinning=false;ccShown=n;
+    var b=called[n-1];
+    var cbEl=document.getElementById('cb');
+    document.getElementById('cl').textContent=b.col;document.getElementById('cn').textContent=b.num;
+    cbEl.classList.add('lit');cbEl.classList.remove('pop');void cbEl.offsetWidth;cbEl.classList.add('pop');
+    var row=document.getElementById('hrow');
+    if(row.firstChild)row.firstChild.classList.remove('newest');
+    addHist(b.col,b.num,true);
+    ccBtn(n);
+  },wait);
+}
 function toggleFS(){
   var btn=document.getElementById('fsbtn');
   if(!document.fullscreenElement){
@@ -6081,71 +6090,63 @@ document.addEventListener('fullscreenchange',function(){
   w.document.write(html);w.document.close();
 }
 
-// ── SIDEBAR NUMBER CALLER ─────────────────────────────────────────────────────
-function sidebarCallNumber(){
-  if(!callerRemaining.length)return;
-  const btn=document.getElementById('sc-call-btn');
-  if(btn&&btn.disabled)return; // prevent double-tap
-  // Animate immediately
-  if(btn) btn.disabled=true;
-  document.getElementById('sc-letter').textContent='…';
-  document.getElementById('sc-number').textContent='';
-  document.getElementById('sc-ball').style.borderColor='var(--gold)';
-  setTimeout(()=>{
-    const ball=callerRemaining.shift();
-    callerCalled.push(ball);
-    // Update sidebar display directly
-    updateSidebarCaller({
-      current:{col:ball.col,num:ball.num},
-      called:callerCalled.map(b=>b.col+b.num),
-      remaining:callerRemaining.length
-    });
-    // Write to Firebase so pop-out stays in sync
-    if(db&&sessionKey){
-      db.ref(`bingo/sessions/${sessionKey}/caller`).set({
-        current:{col:ball.col,num:ball.num},
-        called:callerCalled.map(b=>b.col+b.num),
-        remaining:callerRemaining.length,
-        spinning:false,
-        ts:firebase.database.ServerValue.TIMESTAMP
-      });
-    }
-  },600);
+// ── NUMBER CALLER (classic bingo) — ONE shared deck in Firebase; this page and the TV screen both read it ──
+let ccOff=0,ccShown=0,ccRound=null,ccTimer=null,ccBusy=false,ccStarted=false;
+const ccPath=()=>`bingo/sessions/${sessionKey}/caller`;
+function ccDeck(){
+  const d=[];CLASSIC_COLS.forEach((c,ci)=>{for(let n=ci*15+1;n<=ci*15+15;n++)d.push(c+n);});
+  for(let i=d.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[d[i],d[j]]=[d[j],d[i]];}
+  return d;
 }
-
-let _lastSidebarLabel='';
-function updateSidebarCaller(data){
-  if(!data||!data.current)return;
-  const newLabel=data.current.col+data.current.num;
-  if(newLabel===_lastSidebarLabel)return; // already rendered this ball
-  _lastSidebarLabel=newLabel;
-  const ball=data.current;
-  const sbBtn=document.getElementById('sc-call-btn');
-  const rem=data.remaining||0;
-  // Update ball display
-  const ballEl=document.getElementById('sc-ball');
-  const letterEl=document.getElementById('sc-letter');
-  const numberEl=document.getElementById('sc-number');
-  letterEl.textContent=ball.col;
-  numberEl.textContent=ball.num;
-  letterEl.style.color='var(--gold)';
-  numberEl.style.color='var(--gold2)';
-  ballEl.style.borderColor='var(--gold)';
-  ballEl.style.background='var(--bg)';
-  // Update remaining count
-  document.getElementById('sc-count').textContent=rem+' left';
-  // Sync local remaining list
-  const calledSet=new Set(data.called||[]);
-  callerRemaining=callerRemaining.filter(b=>!calledSet.has(b.col+b.num));
-  // Update history — last 3
-  const hist=document.getElementById('sc-history');
-  const called=(data.called||[]).slice(-4,-1).reverse(); // last 3 before current
-  hist.innerHTML=called.map(lbl=>`<div style="width:30px;height:30px;border-radius:50%;border:1px solid var(--gold-border);background:var(--bg2);display:flex;align-items:center;justify-content:center;font-family:var(--cinzel);font-size:10px;font-weight:600;color:var(--text2)">${lbl}</div>`).join('');
-  // Re-enable button
-  if(sbBtn){
-    sbBtn.disabled=rem===0;
-    sbBtn.textContent=rem===0?'Done':'Call';
-  }
+function ccStep(s){
+  if(!s||!s.deck||s.deck.length!==75||s.n==null)s={deck:ccDeck(),n:0,round:Date.now()};
+  if(s.n>=75)return;
+  return {deck:s.deck,n:s.n+1,round:s.round,revealAt:Date.now()+ccOff+1300};
+}
+function ccFresh(){ if(db&&sessionKey) db.ref(ccPath()).set({deck:ccDeck(),n:0,round:Date.now(),revealAt:0}); }
+function ccListen(){
+  if(!db||ccStarted)return;ccStarted=true;
+  db.ref('.info/serverTimeOffset').on('value',s=>{ccOff=s.val()||0;});
+  db.ref(ccPath()).transaction(s=>(s&&s.deck&&s.deck.length===75)?undefined:{deck:ccDeck(),n:0,round:Date.now(),revealAt:0});
+  db.ref(ccPath()).on('value',s=>ccApply(s.val()));
+}
+function ccCall(){
+  if(ccBusy||!db)return;
+  const b=document.getElementById('cc-call');if(b)b.disabled=true;
+  db.ref(ccPath()).transaction(s=>ccStep(s),(err,committed)=>{if(!committed&&!ccBusy)ccBtnState();});
+}
+function ccBtnState(){
+  const b=document.getElementById('cc-call');if(!b)return;
+  const done=ccShown>=75;b.disabled=done||ccBusy;b.textContent=done?'All Called!':'Call Number';
+}
+function ccPaint(st,n){
+  const called=st.deck.slice(0,n);
+  const calledSet=new Set(called);
+  allSongs.forEach(s=>{s.played=calledSet.has(s.col+s.title);});
+  hostPlayedOrder=called.map(l=>{const s=allSongs.find(x=>x.col===l[0]&&x.title===l.slice(1));return s?s.id:null;}).filter(v=>v!==null);
+  const cur=n?called[n-1]:null;
+  document.getElementById('cc-letter').textContent=cur?cur[0]:'?';
+  document.getElementById('cc-number').textContent=cur?cur.slice(1):'\u2014';
+  const c='var(--'+(cur?'gold':'text3')+')';
+  document.getElementById('cc-letter').style.color=cur?'var(--gold)':'var(--text3)';
+  document.getElementById('cc-number').style.color=cur?'var(--gold2)':'var(--text3)';
+  document.getElementById('cc-ball').style.borderColor=cur?'var(--gold)':'var(--gold-border)';
+  document.getElementById('cc-count').textContent=(75-n)+' left';
+  document.getElementById('cc-n').textContent=n;
+  document.getElementById('cc-balls').innerHTML=called.slice().reverse().map((l,i)=>`<div class="cc-ball${i===0?' newest':''}"><b>${l[0]}</b><span>${l.slice(1)}</span></div>`).join('');
+  updateHostStats();syncCalled();
+}
+function ccApply(st){
+  if(!st||!st.deck){return;}
+  const n=st.n||0;
+  if(st.round!==ccRound||n<ccShown){ccRound=st.round;ccShown=0;clearTimeout(ccTimer);ccBusy=false;ccPaint(st,0);}
+  if(n===ccShown){ccBtnState();return;}
+  const fresh=(n===ccShown+1)&&st.revealAt;
+  clearTimeout(ccTimer);ccBusy=true;
+  if(fresh){document.getElementById('cc-letter').textContent='\u2026';document.getElementById('cc-number').textContent='';}
+  ccBtnState();
+  const wait=fresh?Math.max(0,Math.min(2500,st.revealAt-(Date.now()+ccOff))):0;
+  ccTimer=setTimeout(()=>{ccBusy=false;ccShown=n;ccPaint(st,n);ccBtnState();},wait);
 }
 
 bootstrap();
