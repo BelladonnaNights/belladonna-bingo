@@ -235,6 +235,7 @@ body.mp-open #mp-pane{transform:none}
 body.mp-drag #mp-pane{transition:none}
 #mp-head{flex:0 0 auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:7px 10px;background:#0e0c09;border-bottom:1px solid rgba(201,168,76,.25)}
 #mp-head .mp-t{font-family:var(--cinzel);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--gold);margin-right:auto;white-space:nowrap}
+#main-nav .mp-b{padding:5px 12px;font-size:11px;letter-spacing:.08em;border-radius:var(--radius)}
 .mp-b{background:none;border:.5px solid var(--gold-border);border-radius:6px;padding:4px 9px;font-family:var(--cinzel);font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--gold);cursor:pointer;white-space:nowrap}
 .mp-b:hover{background:rgba(201,168,76,.14)}
 .mp-b.warn{border-color:#e0a050;color:#f0b868}
@@ -260,7 +261,6 @@ body.mp-open #mp-tab{display:none}
   <div id="mp-head">
     <span class="mp-t">♪ Media Player</span>
     <button class="mp-b" id="mp-folder-btn" onclick="mpFolder()" title="Choose where the music is read from"><svg class="mp-ico" width="14" height="12" viewBox="0 0 24 20" aria-hidden="true"><path fill="#c9a84c" d="M2 3a2 2 0 012-2h6l2 3h8a2 2 0 012 2v11a2 2 0 01-2 2H4a2 2 0 01-2-2z"/></svg>Music folder</button>
-    <button class="mp-b" id="mp-theme-btn" onclick="mpToggleTheme()" title="Switch light / dark mode (both sides)">🌙 Dark</button>
     <button class="mp-b" onclick="mpClose()" title="Close the player (music keeps playing)">✕</button>
   </div>
   <div id="mp-stat">Starting the player…</div>
@@ -293,12 +293,13 @@ body.mp-open #mp-tab{display:none}
   <div style="display:flex;align-items:center;gap:8px;margin-left:auto">
     <button onclick="openMediaPlayer()" style="background:none;border:.5px solid var(--gold-border);border-radius:var(--radius);padding:5px 12px;font-size:11px;font-family:var(--cinzel);letter-spacing:.08em;text-transform:uppercase;color:var(--gold);cursor:pointer;transition:all .15s" title="Open the media player beside the board">♪ Media Player</button>
     <button onclick="location.reload()" style="background:none;border:.5px solid var(--border2);border-radius:var(--radius);padding:5px 12px;font-size:11px;font-family:var(--cinzel);letter-spacing:.08em;text-transform:uppercase;color:var(--text3);cursor:pointer;transition:all .15s" title="Reload to get latest category data">↺ Reload</button>
+    <button class="mp-b" id="tab-fs" onclick="mpFullscreen()" title="Fullscreen the whole screen (Esc to leave)">⛶ Fullscreen</button>
+    <button class="mp-b" id="mp-theme-btn" onclick="mpToggleTheme()" title="Switch light / dark mode (both sides)">🌙 Dark</button>
   </div>
   <div class="nav-tabs">
     <button class="nav-tab active" id="tab-host" onclick="showPage('host')">Host Tool</button>
     <button class="nav-tab" id="tab-cards" onclick="showPage('cards')">Card Generator</button>
     <a class="nav-tab" id="tab-tiebreaker" onclick="openTiebreaker()" style="text-decoration:none;cursor:pointer">Tie Breaker</a>
-    <a class="nav-tab" id="tab-fs" onclick="mpFullscreen()" title="Fullscreen the whole screen (Esc to leave)" style="text-decoration:none;cursor:pointer">⛶ Fullscreen</a>
   </div>
 </nav>
 
