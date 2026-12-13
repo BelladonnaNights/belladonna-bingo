@@ -483,7 +483,7 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
             </div>
           </div>
           <div class="form-group" style="margin-bottom:1rem">
-            <label class="form-label">Host <span style="color:var(--text3);font-weight:400;text-transform:none;letter-spacing:0">(same assignment HQ and the Planner app see)</span></label>
+            <label class="form-label">Host for this night <span style="color:var(--text3);font-weight:400;text-transform:none;letter-spacing:0">(the regular host is set in HQ → Venues → Edit Venue)</span></label>
             <select class="form-input" id="sched-host-select"><option value="">— Unassigned —</option></select>
           </div>
           <div class="form-group" style="margin-bottom:1rem">
@@ -529,7 +529,6 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
             </select>
           </div>
           <div style="flex:1;min-width:100px;"><label class="form-label">Time</label><input class="form-input" type="time" id="venue-time-input"></div>
-          <div style="flex:1;min-width:120px;"><label class="form-label">Host</label><input class="form-input" type="text" id="venue-host-input" placeholder="Host name"></div>
           <div style="flex:1;min-width:110px;"><label class="form-label">Status</label>
             <select class="form-input" id="venue-status-input">
               <option value="active">Active</option><option value="seasonal">Seasonal</option><option value="inactive">Inactive</option>
@@ -1514,19 +1513,17 @@ function addVenue() {
   var name = document.getElementById('venue-name-input').value.trim();
   var day = document.getElementById('venue-day-input').value;
   var time = document.getElementById('venue-time-input').value;
-  var host = document.getElementById('venue-host-input').value.trim();
   var status = document.getElementById('venue-status-input').value;
   if (!name || !db) return;
   var id = venueEditId || ('venue_' + Date.now());
   var prevV = venues.find(function(x){return x.id===id;}) || {};
-  var venueRec = {id:id, name:name, day:day, time:time, host:host, status:status, locationId:bingoLocationId};
+  var venueRec = {id:id, name:name, day:day, time:time, host:(prevV.host||''), status:status, locationId:bingoLocationId};
   if (prevV.likedCategoryIds) venueRec.likedCategoryIds = prevV.likedCategoryIds;
   ['cadence','cadenceAnchor'].forEach(function(k){ if (prevV[k]) venueRec[k] = prevV[k]; });
   db.ref('bingo/landing/venues/' + id).set(venueRec);
   document.getElementById('venue-name-input').value = '';
   document.getElementById('venue-day-input').value = '';
   document.getElementById('venue-time-input').value = '';
-  document.getElementById('venue-host-input').value = '';
   document.getElementById('venue-status-input').value = 'active';
   var wasEdit = !!venueEditId;
   venueEditId = null;
@@ -1540,7 +1537,6 @@ function editVenue(id) {
   document.getElementById('venue-name-input').value = v.name || '';
   document.getElementById('venue-day-input').value = v.day || '';
   document.getElementById('venue-time-input').value = v.time || '';
-  document.getElementById('venue-host-input').value = v.host || '';
   document.getElementById('venue-status-input').value = v.status || 'active';
   document.getElementById('venue-add-btn').textContent = 'Save Changes';
 }
