@@ -364,12 +364,6 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
           <input type="checkbox" id="f-classic-bingo" style="display:none">
           <div class="form-hint" id="bingo-type-hint"></div>
         </div>
-        <div class="form-group" id="themed-items-group" style="display:none">
-          <label class="form-label">Themed items <span style="color:var(--text3);font-weight:400;text-transform:none;letter-spacing:0">(one per line)</span></label>
-          <textarea class="form-input" id="f-themed-items" rows="10" oninput="themedCount()"></textarea>
-          <div id="themed-count" style="font-size:11px;color:var(--text3);margin-top:4px"></div>
-          <div class="form-hint">Each line is one card: a word, a phrase or an emoji. For a picture, add its link after a | (example: Pumpkin | https://...). To keep a private note for yourself, add it after || and it will not show on cards. At least 25 lines.</div>
-        </div>
         <div class="form-group">
           <label class="form-label">Spotify playlist URL <span style="color:var(--text3);font-weight:400;text-transform:none;letter-spacing:0">(optional)</span></label>
           <input class="form-input" type="text" id="f-spotify" placeholder="https://open.spotify.com/playlist/...">
@@ -393,9 +387,9 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
           <img class="banner-preview" id="square-preview-img" src="" alt="" style="display:none;width:80px;height:80px;object-fit:cover;">
         </div>
         <div class="form-group" id="song-source-group">
-          <label class="form-label">Song list <span style="color:var(--text3);font-weight:400;text-transform:none;letter-spacing:0">(from the Vault)</span></label>
+          <label class="form-label"><span id="song-source-label">Song list</span> <span style="color:var(--text3);font-weight:400;text-transform:none;letter-spacing:0">(from the Vault)</span></label>
           <select class="form-input" id="f-vault-list" onchange="vaultSelectChanged()"></select>
-          <div style="margin-top:8px"><label class="form-label" style="margin-bottom:4px">Show songs as</label>
+          <div id="song-format-wrap" style="margin-top:8px"><label class="form-label" style="margin-bottom:4px">Show songs as</label>
             <select class="form-input" id="f-song-format" onchange="vaultSelectChanged()"><option value="show">Song – Movie / Show</option><option value="artist">Song – Artist</option></select>
             <div class="form-hint">Pick how each song reads on the bingo app. If a song has no movie/show, its artist is shown instead.</div></div>
           <textarea id="f-songs" style="display:none"></textarea>
@@ -958,6 +952,27 @@ function vaultSongsToText(songs, fmt) {
     return line && w ? line + ' || ' + w : line;
   }).filter(Boolean).join('\n');
 }
+function themedText(songs) {
+  return (songs || []).map(function(x) {
+    var t = String(x.t || '').replace(/\|/g, '/').trim(), a = String(x.a || '').trim(), w = String(x.w || '').replace(/\|\|/g, ' ').trim();
+    var pic = /^https?:\/\//i.test(a);
+    if (!t && !pic) return '';
+    return (t || '') + (pic ? ' | ' + a : '') + (w ? ' || ' + w : '');
+  }).filter(Boolean).join('\n');
+}
+function listText(l, fmt) { return l.themed ? themedText(l.songs) : vaultSongsToText(l.songs, fmt); }
+function parseThemedLines(text) {
+  var seen = {}, out = [];
+  String(text || '').split(/\r?\n/).forEach(function(raw) {
+    var bits = raw.split('||'), line = (bits[0] || '').trim(), note = (bits[1] || '').trim(); if (!line) return;
+    var parts = line.split(/\s*\|\s*/), pic = '';
+    for (var i = 0; i < parts.length; i++) if (/^https?:\/\//i.test(parts[i])) { pic = parts.splice(i, 1)[0]; break; }
+    var t = parts.join(' / ').trim(), k = (t + '|' + pic).toLowerCase();
+    if ((!t && !pic) || seen[k]) return; seen[k] = 1;
+    var o = { t: t, a: pic }; if (note) o.w = note; out.push(o);
+  });
+  return out;
+}
 function normVaultName(n) { return String(n || '').toLowerCase().replace(/[^a-z0-9]+/g, ''); }
 function vaultListByName(name) { var k = normVaultName(name); if (!k) return null; return vaultLists.find(function(l) { return normVaultName(l.name) === k; }) || null; }
 function vaultLinkLabel(c) {
@@ -984,7 +999,7 @@ function startVaultListListener() {
   };
   try {
     bingoDbFs.collection('bingoLists').onSnapshot(function(snap) {
-      setVaultLists(snap.docs.map(function(d) { var x = d.data() || {}; return { id: d.id, name: x.name || '', archived: !!x.archived, order: x.order || 0, songs: Array.isArray(x.songs) ? x.songs : [] }; }), 'firestore');
+      setVaultLists(snap.docs.map(function(d) { var x = d.data() || {}; return { id: d.id, name: x.name || '', archived: !!x.archived, themed: !!x.themed, order: x.order || 0, songs: Array.isArray(x.songs) ? x.songs : [] }; }), 'firestore');
     }, function(err) { console.warn('Vault lists (Firestore) unavailable, using the Media Player copy', err); fallback(); });
   } catch (e) { fallback(); }
 }
@@ -996,7 +1011,8 @@ function reconcileLinkedCategories() {
     if (!c.vaultListId || c.classicBingo || vaultSyncBusy[c.id]) return;
     var l = vaultLists.find(function(x) { return x.id === c.vaultListId; });
     if (!l) return;
-    var text = vaultSongsToText(l.songs, c.songFormat);
+    if (!!c.themedBingo !== !!l.themed) return;
+    var text = listText(l, c.songFormat);
     if ((c.songs || '') === text) return;
     vaultSyncBusy[c.id] = true;
     db.ref('bingo/landing/categories/' + c.id + '/songs').set(text).catch(function(e) { console.warn('Could not refresh songs for', c.title, e); }).then(function() { delete vaultSyncBusy[c.id]; });
@@ -1006,11 +1022,13 @@ function populateVaultSelect(selected) {
   var el = document.getElementById('f-vault-list'); if (!el) return;
   var title = (document.getElementById('f-title') || {}).value || '';
   var opts = '<option value="">— choose a Vault list —</option>';
+  var wantThemed = (document.getElementById('f-bingo-type') || {}).value === 'themed';
   vaultLists.forEach(function(l) {
     if (l.archived && l.id !== selected) return;
-    opts += '<option value="' + l.id + '">' + String(l.name).replace(/&/g,'&amp;').replace(/</g,'&lt;') + ' (' + l.songs.length + ' songs' + (l.archived ? ', archived' : '') + ')</option>';
+    if (!!l.themed !== wantThemed && l.id !== selected) return;
+    opts += '<option value="' + l.id + '">' + String(l.name).replace(/&/g,'&amp;').replace(/</g,'&lt;') + ' (' + l.songs.length + (l.themed ? ' items' : ' songs') + (l.archived ? ', archived' : '') + ')</option>';
   });
-  opts += '<option value="__new__">➕ Create a new Vault list' + (title.trim() ? ' named “' + title.trim().replace(/&/g,'&amp;').replace(/</g,'&lt;') + '”' : '') + '</option>';
+  opts += '<option value="__new__">➕ Create a new ' + (wantThemed ? 'Themed ' : '') + 'Vault list' + (title.trim() ? ' named “' + title.trim().replace(/&/g,'&amp;').replace(/</g,'&lt;') + '”' : '') + '</option>';
   el.innerHTML = opts;
   el.value = selected || '';
   if (el.value !== (selected || '')) el.value = '';
@@ -1036,26 +1054,27 @@ function vaultTitleTyped() {
   var cur = el.value;
   if (!editing && (!cur || cur === '__new__')) {
     var m = vaultListByName(document.getElementById('f-title').value);
+    if (m && !!m.themed !== (document.getElementById('f-bingo-type').value === 'themed')) m = null;
     populateVaultSelect(m ? m.id : (cur === '__new__' ? '__new__' : ''));
   } else if (cur === '__new__') populateVaultSelect('__new__');
 }
-function createVaultList(name, songsText) {
-  var songs = String(songsText || '').split('\n').map(function(x){return x.trim();}).filter(Boolean).map(function(line) {
+function createVaultList(name, songsText, themed) {
+  var songs = themed ? parseThemedLines(songsText) : String(songsText || '').split('\n').map(function(x){return x.trim();}).filter(Boolean).map(function(line) {
     var m = line.match(/^(.*?)\s[–—-]\s(.*)$/);
     return m ? { t: m[1].trim(), a: m[2].trim() } : { t: line, a: '' };
   });
   var order = Math.max(0, vaultLists.reduce(function(mx, l) { return Math.max(mx, Number(l.order) || 0); }, 0)) + 1;
   var ts = firebase.firestore.FieldValue.serverTimestamp();
-  return bingoDbFs.collection('bingoLists').add({ name: name, songs: songs, order: order, archived: false, createdAt: ts, updatedAt: ts }).then(function(ref) { return ref.id; });
+  return bingoDbFs.collection('bingoLists').add({ name: name, songs: songs, order: order, archived: false, ...(themed ? { themed: true, showOnPlayer: false } : {}), createdAt: ts, updatedAt: ts }).then(function(ref) { return ref.id; });
 }
 function autoLinkByName() {
   if (!vaultLists.length) { showToast('Vault lists haven’t loaded yet'); return; }
   var n = 0;
   categories.forEach(function(c) {
-    if (c.classicBingo || c.themedBingo || c.vaultListId) return;
-    var l = vaultListByName(c.title); if (!l) return;
+    if (c.classicBingo || c.vaultListId) return;
+    var l = vaultListByName(c.title); if (!l || !!l.themed !== !!c.themedBingo) return;
     n++;
-    db.ref('bingo/landing/categories/' + c.id).update({ vaultListId: l.id, songs: vaultSongsToText(l.songs) });
+    db.ref('bingo/landing/categories/' + c.id).update({ vaultListId: l.id, songs: listText(l) });
   });
   showToast(n ? 'Linked ' + n + ' categor' + (n === 1 ? 'y' : 'ies') + ' by name' : 'No unlinked categories have a Vault list with the same name');
 }
@@ -1342,20 +1361,17 @@ function updateSongCount() { vaultSelectChanged(); }
 function bingoTypeChanged() {
   var t = document.getElementById('f-bingo-type').value;
   document.getElementById('f-classic-bingo').checked = (t === 'classic');
-  document.getElementById('song-source-group').style.display = (t === 'music') ? '' : 'none';
-  document.getElementById('themed-items-group').style.display = (t === 'themed') ? '' : 'none';
-  document.getElementById('bingo-type-hint').textContent = t === 'classic' ? 'Numbers 1\u201375 are made automatically. The host calls them with the ball cage.' : (t === 'themed' ? 'Cards are drawn from your list on the TV with the card draw.' : 'Songs come from a Vault list and are played from the media player.');
-  if (t === 'themed') themedCount();
+  document.getElementById('song-source-group').style.display = (t === 'classic') ? 'none' : '';
+  document.getElementById('song-format-wrap').style.display = (t === 'themed') ? 'none' : '';
+  document.getElementById('song-source-label').textContent = (t === 'themed') ? 'Themed list' : 'Song list';
+  populateVaultSelect(document.getElementById('f-vault-list').value);
+  document.getElementById('bingo-type-hint').textContent = t === 'classic' ? 'Numbers 1\u201375 are made automatically. The host calls them with the ball cage.' : (t === 'themed' ? 'Items come from a Themed list in the Vault. Cards are drawn on the TV with the card draw.' : 'Songs come from a Vault list and are played from the media player.');
 }
 document.addEventListener('DOMContentLoaded', function(){ bingoTypeChanged(); });
-function themedCount() {
-  var n = (document.getElementById('f-themed-items').value || '').split(/\r?\n/).map(function(x){return x.trim();}).filter(Boolean).length;
-  var el = document.getElementById('themed-count'); el.textContent = n + ' item' + (n === 1 ? '' : 's') + (n < 25 ? ' \u2014 need at least 25 to play' : ''); el.style.color = n >= 25 ? '#4a9' : '#e05050';
-}
+
 function resetForm() {
   ['edit-id','f-title','f-group','f-genre','f-image','f-square-image','f-songs','f-spotify','f-spotify-qr','f-vm-description','f-vm-banner'].forEach(function(id){ document.getElementById(id).value = ''; });
   document.getElementById('f-classic-bingo').checked = false;
-  document.getElementById('f-themed-items').value = '';
   document.getElementById('f-bingo-type').value = 'music'; bingoTypeChanged();
   document.getElementById('f-full-catalog').checked = false;
   document.getElementById('f-vm-show').checked = false;
@@ -1378,8 +1394,7 @@ function editCategory(id) {
   document.getElementById('f-genre').value = getGenres(c).join(', ');
   document.getElementById('f-image').value = c.image || '';
   document.getElementById('f-square-image').value = c.squareImage || '';
-  document.getElementById('f-songs').value = c.themedBingo ? '' : (c.songs || '');
-  document.getElementById('f-themed-items').value = c.themedBingo ? (c.songs || '') : '';
+  document.getElementById('f-songs').value = c.songs || '';
   var matched = !c.vaultListId && !c.classicBingo && !c.themedBingo ? vaultListByName(c.title) : null;
   populateVaultSelect(c.vaultListId || (matched ? matched.id : ''));
   document.getElementById('f-song-format').value = c.songFormat === 'artist' ? 'artist' : 'show';
@@ -1424,21 +1439,18 @@ function saveCategory() {
   var sel = document.getElementById('f-vault-list').value;
   var songFormat = document.getElementById('f-song-format').value === 'artist' ? 'artist' : 'show';
   var vaultListId = null;
-  if (isThemed) {
-    songs = document.getElementById('f-themed-items').value.split(/\r?\n/).map(function(x){return x.trim();}).filter(Boolean).join('\n');
-    var tn = songs ? songs.split('\n').length : 0;
-    if (tn < 25) { showToast('Themed Bingo needs at least 25 items (you have ' + tn + ')'); return; }
-  } else if (!isClassic) {
+  if (!isClassic) {
     if (sel === '__new__') { vaultListId = '__new__'; }
     else if (sel) {
       var vl = vaultLists.find(function(x){return x.id===sel;});
       if (!vl) { showToast('That Vault list could not be found'); return; }
-      vaultListId = sel; songs = vaultSongsToText(vl.songs, songFormat);
-      if (vl.songs.length < 25) showToast('Saved — but that Vault list has only ' + vl.songs.length + ' songs; 25 are needed to play.');
+      if (!!vl.themed !== isThemed) { showToast('That Vault list is ' + (vl.themed ? 'a Themed list' : 'a song list') + ' — pick one that matches the bingo type'); return; }
+      vaultListId = sel; songs = listText(vl, songFormat);
+      if (vl.songs.length < 25) showToast('Saved — but that Vault list has only ' + vl.songs.length + (isThemed ? ' items' : ' songs') + '; 25 are needed to play.');
     } else if (songs) {
       var oldCount = songs.split('\n').map(function(s){return s.trim();}).filter(Boolean).length;
-      if (oldCount < 25) { showToast('Pick a Vault list for the songs (or create one)'); return; }
-    } else { showToast('Pick a Vault list for the songs (or create one)'); return; }
+      if (oldCount < 25) { showToast('Pick a Vault list (or create one)'); return; }
+    } else { showToast('Pick a Vault list (or create one)'); return; }
   } else { songs = ''; }
   var genreRaw = document.getElementById('f-genre').value.trim();
   var genres = genreRaw ? genreRaw.split(',').map(function(g){return g.trim();}).filter(Boolean) : [];
@@ -1460,7 +1472,7 @@ function saveCategory() {
   if (!editId) catData.unified = true;
   var finish = function(){ saveToFirebase(catData); resetForm(); showToast(editId ? 'Updated!' : 'Category added!'); };
   if (vaultListId === '__new__') {
-    createVaultList(title, songs).then(function(newId){ catData.vaultListId = newId; if (!songs) catData.songs = ''; finish(); }).catch(function(err){ showToast('Could not create the Vault list: ' + (err && err.message || err)); });
+    createVaultList(title, songs, isThemed).then(function(newId){ catData.vaultListId = newId; if (!songs) catData.songs = ''; finish(); }).catch(function(err){ showToast('Could not create the Vault list: ' + (err && err.message || err)); });
     return;
   }
   finish();
