@@ -359,10 +359,27 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
           <select class="form-input" id="f-bingo-type" onchange="bingoTypeChanged()">
             <option value="music">Music Bingo (songs from a Vault list)</option>
             <option value="classic">Classic Bingo (B-I-N-G-O numbers, ball cage)</option>
-            <option value="themed">Themed Bingo (words, phrases, emojis or pictures, card draw)</option>
+            <option value="themed">Wildcard Bingo (words, phrases, emojis or pictures, card draw)</option>
           </select>
           <input type="checkbox" id="f-classic-bingo" style="display:none">
           <div class="form-hint" id="bingo-type-hint"></div>
+        </div>
+        <div class="form-group" id="classic-opts" style="display:none">
+          <label class="form-label">Classic Bingo options</label>
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <select class="form-input" id="f-classic-range" style="flex:1;min-width:180px">
+              <option value="75">Standard (numbers 1&ndash;75)</option>
+              <option value="50">Quick round (numbers 1&ndash;50)</option>
+            </select>
+            <select class="form-input" id="f-classic-pattern" style="flex:1;min-width:180px">
+              <option value="line">Any line</option>
+              <option value="corners">Four corners</option>
+              <option value="x">X</option>
+              <option value="frame">Picture frame</option>
+              <option value="blackout">Blackout</option>
+            </select>
+          </div>
+          <div class="form-hint">The host can change the winning pattern during the game. It shows on the host board and on the TV.</div>
         </div>
         <div class="form-group">
           <label class="form-label">Spotify playlist URL <span style="color:var(--text3);font-weight:400;text-transform:none;letter-spacing:0">(optional)</span></label>
@@ -977,7 +994,7 @@ function normVaultName(n) { return String(n || '').toLowerCase().replace(/[^a-z0
 function vaultListByName(name) { var k = normVaultName(name); if (!k) return null; return vaultLists.find(function(l) { return normVaultName(l.name) === k; }) || null; }
 function vaultLinkLabel(c) {
   if (c.classicBingo) return 'Classic';
-  if (c.themedBingo) return 'Themed';
+  if (c.themedBingo) return 'Wildcard';
   if (!c.vaultListId) return 'Not linked to a Vault list';
   var l = vaultLists.find(function(x) { return x.id === c.vaultListId; });
   return l ? 'Vault: ' + l.name : (vaultListsFrom ? 'Vault list missing' : 'Vault linked');
@@ -1028,7 +1045,7 @@ function populateVaultSelect(selected) {
     if (!!l.themed !== wantThemed && l.id !== selected) return;
     opts += '<option value="' + l.id + '">' + String(l.name).replace(/&/g,'&amp;').replace(/</g,'&lt;') + ' (' + l.songs.length + (l.themed ? ' items' : ' songs') + (l.archived ? ', archived' : '') + ')</option>';
   });
-  opts += '<option value="__new__">➕ Create a new ' + (wantThemed ? 'Themed ' : '') + 'Vault list' + (title.trim() ? ' named “' + title.trim().replace(/&/g,'&amp;').replace(/</g,'&lt;') + '”' : '') + '</option>';
+  opts += '<option value="__new__">➕ Create a new ' + (wantThemed ? 'Wildcard ' : '') + 'Vault list' + (title.trim() ? ' named “' + title.trim().replace(/&/g,'&amp;').replace(/</g,'&lt;') + '”' : '') + '</option>';
   el.innerHTML = opts;
   el.value = selected || '';
   if (el.value !== (selected || '')) el.value = '';
@@ -1270,7 +1287,7 @@ function renderGrid() {
       ? '<img class="cat-banner" src="' + c.image + '" alt="' + c.title + '" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\'"><div class="cat-banner-placeholder" style="display:none"><span>' + c.title + '</span></div>'
       : '<div class="cat-banner-placeholder"><span>' + c.title + '</span></div>';
     var scheduledHTML = scheduledIds.indexOf(c.id) !== -1 ? '<span class="cat-genre" style="background:rgba(58,170,106,.18);border-color:rgba(58,170,106,.4);color:#3aaa6a">Tonight</span>' : '';
-    var genreHTML = c.themedBingo ? '<span class="cat-genre" style="background:rgba(201,168,76,.2);border-color:var(--gold-border2);color:var(--gold2)">Themed Bingo</span>' : c.classicBingo ? '<span class="cat-genre" style="background:rgba(201,168,76,.2);border-color:var(--gold-border2);color:var(--gold2)">Classic Bingo</span>' : (genres.length ? '<span class="cat-genre">' + genres[0] + '</span>' : '');
+    var genreHTML = c.themedBingo ? '<span class="cat-genre" style="background:rgba(201,168,76,.2);border-color:var(--gold-border2);color:var(--gold2)">Wildcard Bingo</span>' : c.classicBingo ? '<span class="cat-genre" style="background:rgba(201,168,76,.2);border-color:var(--gold-border2);color:var(--gold2)">Classic Bingo</span>' : (genres.length ? '<span class="cat-genre">' + genres[0] + '</span>' : '');
     var comingHTML = !isLive ? '<span class="cat-coming">Coming soon</span>' : '';
     var arrowHTML = isLive ? '<div class="cat-arrow">→</div>' : '';
     var href = isLive ? appUrl : '#';
@@ -1361,17 +1378,19 @@ function updateSongCount() { vaultSelectChanged(); }
 function bingoTypeChanged() {
   var t = document.getElementById('f-bingo-type').value;
   document.getElementById('f-classic-bingo').checked = (t === 'classic');
+  document.getElementById('classic-opts').style.display = (t === 'classic') ? '' : 'none';
   document.getElementById('song-source-group').style.display = (t === 'classic') ? 'none' : '';
   document.getElementById('song-format-wrap').style.display = (t === 'themed') ? 'none' : '';
-  document.getElementById('song-source-label').textContent = (t === 'themed') ? 'Themed list' : 'Song list';
+  document.getElementById('song-source-label').textContent = (t === 'themed') ? 'Wildcard list' : 'Song list';
   populateVaultSelect(document.getElementById('f-vault-list').value);
-  document.getElementById('bingo-type-hint').textContent = t === 'classic' ? 'Numbers 1\u201375 are made automatically. The host calls them with the ball cage.' : (t === 'themed' ? 'Items come from a Themed list in the Vault. Cards are drawn on the TV with the card draw.' : 'Songs come from a Vault list and are played from the media player.');
+  document.getElementById('bingo-type-hint').textContent = t === 'classic' ? 'Numbers are made automatically. The host calls them with the ball cage.' : (t === 'themed' ? 'Items come from a Wildcard list in the Vault. Cards are drawn on the TV with the card draw.' : 'Songs come from a Vault list and are played from the media player.');
 }
 document.addEventListener('DOMContentLoaded', function(){ bingoTypeChanged(); });
 
 function resetForm() {
   ['edit-id','f-title','f-group','f-genre','f-image','f-square-image','f-songs','f-spotify','f-spotify-qr','f-vm-description','f-vm-banner'].forEach(function(id){ document.getElementById(id).value = ''; });
   document.getElementById('f-classic-bingo').checked = false;
+  document.getElementById('f-classic-range').value = '75'; document.getElementById('f-classic-pattern').value = 'line';
   document.getElementById('f-bingo-type').value = 'music'; bingoTypeChanged();
   document.getElementById('f-full-catalog').checked = false;
   document.getElementById('f-vm-show').checked = false;
@@ -1402,6 +1421,7 @@ function editCategory(id) {
   document.getElementById('f-spotify-qr').value = c.spotifyQrUrl || '';
   document.getElementById('f-status').value = c.status || 'live';
   document.getElementById('f-classic-bingo').checked = !!(c.classicBingo);
+  document.getElementById('f-classic-range').value = String(c.classicRange === 50 ? 50 : 75); document.getElementById('f-classic-pattern').value = c.classicPattern || 'line';
   document.getElementById('f-bingo-type').value = c.classicBingo ? 'classic' : (c.themedBingo ? 'themed' : 'music'); bingoTypeChanged();
   document.getElementById('f-full-catalog').checked = !!c.fullCatalog;
   document.getElementById('f-vm-show').checked = !!(c.venueMenu && c.venueMenu.show);
@@ -1444,7 +1464,7 @@ function saveCategory() {
     else if (sel) {
       var vl = vaultLists.find(function(x){return x.id===sel;});
       if (!vl) { showToast('That Vault list could not be found'); return; }
-      if (!!vl.themed !== isThemed) { showToast('That Vault list is ' + (vl.themed ? 'a Themed list' : 'a song list') + ' — pick one that matches the bingo type'); return; }
+      if (!!vl.themed !== isThemed) { showToast('That Vault list is ' + (vl.themed ? 'a Wildcard list' : 'a song list') + ' — pick one that matches the bingo type'); return; }
       vaultListId = sel; songs = listText(vl, songFormat);
       if (vl.songs.length < 25) showToast('Saved — but that Vault list has only ' + vl.songs.length + (isThemed ? ' items' : ' songs') + '; 25 are needed to play.');
     } else if (songs) {
@@ -1462,7 +1482,7 @@ function saveCategory() {
     description: document.getElementById('f-vm-description').value.trim(),
     bannerUrl: document.getElementById('f-vm-banner').value.trim()
   };
-  var catData = {id:id, title:title, genres:genres, genre:genres[0]||'', image:document.getElementById('f-image').value.trim(), squareImage:document.getElementById('f-square-image').value.trim(), songs:songs, spotifyUrl:document.getElementById('f-spotify').value.trim(), spotifyQrUrl:document.getElementById('f-spotify-qr').value.trim(), status:document.getElementById('f-status').value, order:order, classicBingo:isClassic, themedBingo:isThemed, venueMenu:venueMenu, vaultListId:(vaultListId && vaultListId!=='__new__') ? vaultListId : null, songFormat:songFormat, group:(document.getElementById('f-group').value.trim() || null)};
+  var catData = {id:id, title:title, genres:genres, genre:genres[0]||'', image:document.getElementById('f-image').value.trim(), squareImage:document.getElementById('f-square-image').value.trim(), songs:songs, spotifyUrl:document.getElementById('f-spotify').value.trim(), spotifyQrUrl:document.getElementById('f-spotify-qr').value.trim(), status:document.getElementById('f-status').value, order:order, classicBingo:isClassic, classicRange:(isClassic && document.getElementById('f-classic-range').value === '50') ? 50 : 75, classicPattern:isClassic ? document.getElementById('f-classic-pattern').value : 'line', themedBingo:isThemed, venueMenu:venueMenu, vaultListId:(vaultListId && vaultListId!=='__new__') ? vaultListId : null, songFormat:songFormat, group:(document.getElementById('f-group').value.trim() || null)};
   // unified:true on brand-new categories so they show up in this same
   // library view immediately — that view only shows categories that have
   // been through the unification process, and a category made fresh here
