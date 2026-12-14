@@ -339,7 +339,7 @@ body.mp-open #mp-tab{display:none}
       <div style="display:flex;flex-wrap:nowrap;gap:1.5rem;align-items:flex-start">
         <div style="flex:1;min-width:0">
       <div id="deck-actions" style="display:none;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:15px"><strong style="font-family:var(--cinzel);letter-spacing:.08em">The Card Draw</strong><button class="btn btn-ghost btn-sm" onclick="openDeck()">↗ Open TV screen</button><button id="deck-call" onclick="drawCard()" style="border:none;border-radius:30px;background:var(--gold-shine);color:#211805;cursor:pointer;padding:10px 22px;font:600 13px Georgia">Draw card</button><button class="btn btn-ghost btn-sm" onclick="hostNewRound()">New round</button></div>
-<div id="cc-actions" style="display:none;gap:8px;margin-bottom:.9rem"><button class="btn btn-ghost btn-sm" onclick="openCaller()">&#8599; Open TV screen</button><button class="btn btn-ghost btn-sm" onclick="hostNewRound()">New round</button></div>
+<div id="cc-actions" style="display:none;gap:8px;margin-bottom:.9rem"><button class="btn btn-ghost btn-sm" onclick="openCaller()">&#8599; Open TV screen</button><button class="btn btn-ghost btn-sm" onclick="hostNewRound()">New round</button><select id="cc-pattern" onchange="ccSetPattern(this.value)" class="btn btn-ghost btn-sm" title="Winning pattern"><option value="line">Any line</option><option value="corners">Four corners</option><option value="x">X</option><option value="frame">Picture frame</option><option value="blackout">Blackout</option></select><span id="cc-pat-dia" style="display:inline-flex;align-items:center"></span></div>
       <div class="stats-row">
         <div class="stat"><div class="stat-val" id="h-played">0</div><div class="stat-label">Played</div></div>
         <div class="stat"><div class="stat-val" id="h-remain">0</div><div class="stat-label">Remaining</div></div>
@@ -4484,7 +4484,8 @@ const FIREBASE_CONFIG={
 let EVENT_TITLE='Music Bingo', EVENT_IMAGE='', SONGS_RAW=[], SPOTIFY_QR_URL='';
 let CLASSIC_BINGO=false, CAT_LIST_ID='';
 const CLASSIC_COLS=['B','I','N','G','O'];
-const CLASSIC_RANGES=[[1,15],[16,30],[31,45],[46,60],[61,75]];
+let CLASSIC_MAX=75,CLASSIC_PER=15,CLASSIC_PATTERN='line',CLASSIC_PATTERN_DEFAULT='line';
+let CLASSIC_RANGES=[[1,15],[16,30],[31,45],[46,60],[61,75]];
 let allSongs=[], hostPlayedOrder=[];
 let db=null, sessionKey=null, categoryId=null;
 let resetSnapshot=null;
@@ -4672,7 +4673,7 @@ function cardView(doc,call){
 let THEMED=false,tv=null,view=null,pending=null,finishing=false
 function isTheme(d){
  const tags=[d.categoryType,d.category_type,d.category,d.bingoType,d.type,d.genre,d.group,d.mode,d.gameType,...(Array.isArray(d.genres)?d.genres:[])]
- return !d.classicBingo&&(d.themedBingo===true||d.isThemedBingo===true||d.isThemed===true||d.themed===true||tags.some(t=>/^themed?(bingo)?$/i.test(String(t).replace(/[\s_-]/g,'')))||new URLSearchParams(location.search).get('themed')==='1')
+ return !d.classicBingo&&(d.themedBingo===true||d.isThemedBingo===true||d.isThemed===true||d.themed===true||tags.some(t=>/^(themed?|wildcard)(bingo)?$/i.test(String(t).replace(/[\s_-]/g,'')))||new URLSearchParams(location.search).get('themed')==='1')
 }
 function readCards(raw){
  const lines=Array.isArray(raw)?raw:String(raw||'').split(/\r?\n/)
@@ -4745,6 +4746,9 @@ function loadCategory(data){
   SONGS_RAW=THEMED?readCards(data.themedItems||data.items||data.entries||(Array.isArray(data.cards)&&data.cards)||rawSongs):rawSongs.split('\n').map(s=>s.trim()).filter(Boolean);
   SPOTIFY_QR_URL=spotifyQrUrl;
   CLASSIC_BINGO=!!(data.classicBingo);
+  CLASSIC_MAX=(CLASSIC_BINGO&&Number(data.classicRange)===50)?50:75;CLASSIC_PER=CLASSIC_MAX/5;
+  CLASSIC_RANGES=[0,1,2,3,4].map(i=>[i*CLASSIC_PER+1,(i+1)*CLASSIC_PER]);
+  CLASSIC_PATTERN_DEFAULT=data.classicPattern||'line';CLASSIC_PATTERN=CLASSIC_PATTERN_DEFAULT;
   CAT_LIST_ID=data.vaultListId||'';
 
   if(CLASSIC_BINGO){
@@ -4752,7 +4756,7 @@ function loadCategory(data){
     CLASSIC_COLS.forEach((col,ci)=>{
       const [lo,hi]=CLASSIC_RANGES[ci];
       for(let n=lo;n<=hi;n++){
-        allSongs.push({id:(ci*15+(n-lo)),title:String(n),artist:'',col,played:false});
+        allSongs.push({id:(ci*CLASSIC_PER+(n-lo)),title:String(n),artist:'',col,played:false});
       }
     });
   } else {
@@ -5960,9 +5964,14 @@ body.fs .main{height:100vh}
 .hball,body.fs .hball{width:var(--h);height:var(--h);min-width:var(--h)}
 .hball .hl,body.fs .hball .hl{font-size:calc(var(--h)*.22)}
 .hball .hn,body.fs .hball .hn{font-size:calc(var(--h)*.38)}
+#patbox{position:fixed;top:56px;right:2vw;z-index:5;text-align:center;font-family:Cinzel,serif;color:#c9a84c;pointer-events:none}
+#patbox .pg{display:grid;grid-template-columns:repeat(5,1fr);gap:.5vmin;width:min(9vw,15vh);margin:0 auto}
+#patbox .pg i{aspect-ratio:1;border-radius:50%;background:rgba(255,255,255,.14)}#patbox .pg i.on{background:#c9a84c;box-shadow:0 0 6px rgba(201,168,76,.6)}
+#patbox .pn{font-size:clamp(9px,1.5vmin,16px);letter-spacing:.14em;text-transform:uppercase;margin-top:.7vh}
 </style>
 </head>
 <body>
+<div id="patbox"></div>
 <div class="topbar">
   <div class="topbar-title">${title}</div>
   <div style="display:flex;align-items:center;gap:12px">
@@ -5998,7 +6007,7 @@ body.fs .main{height:100vh}
 
 <script>
 var remaining=[];
-(function(){['B','I','N','G','O'].forEach(function(c,ci){for(var n=ci*15+1;n<=ci*15+15;n++)remaining.push({col:c,num:n,label:c+n});});})();
+(function(){['B','I','N','G','O'].forEach(function(c,ci){for(var n=ci*${CLASSIC_PER}+1;n<=ci*${CLASSIC_PER}+${CLASSIC_PER};n++)remaining.push({col:c,num:n,label:c+n});});})();
 var ccAll=remaining.slice();
 function ccRem(st,n){var cs={};st.deck.slice(0,n).forEach(function(l){cs[l]=1;});remaining=ccAll.filter(function(b){return !cs[b.label];});}
 var called=[];
@@ -6199,6 +6208,7 @@ var fbDb=null;
         fbDb=firebase.database();
         fbDb.ref('.info/serverTimeOffset').on('value',function(s){ccOff=s.val()||0;});
         fbDb.ref(CCPATH).on('value',function(snap){ccApply(snap.val());});
+        fbDb.ref('bingo/sessions/${fbSessionKey}/gameOpts/pattern').on('value',function(s){patPaint(s.val()||'${CLASSIC_PATTERN_DEFAULT}');});
       }catch(e){console.warn('Firebase not available',e);}
     };
     document.head.appendChild(s2);
@@ -6223,16 +6233,19 @@ var CCPATH='bingo/sessions/${fbSessionKey}/caller';
 var ccOff=0,ccShown=0,ccRound=null,ccTimer=null;
 function ccDeck(){
   var cols=['B','I','N','G','O'],d=[];
-  cols.forEach(function(c,ci){for(var n=ci*15+1;n<=ci*15+15;n++)d.push(c+n);});
+  cols.forEach(function(c,ci){for(var n=ci*${CLASSIC_PER}+1;n<=ci*${CLASSIC_PER}+${CLASSIC_PER};n++)d.push(c+n);});
   for(var i=d.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=d[i];d[i]=d[j];d[j]=t;}
   return d;
 }
 function ccStep(s){
-  if(!s||!s.deck||s.deck.length!==75||s.n==null){s={deck:ccDeck(),n:0,round:Date.now()};}
-  if(s.n>=75)return;
+  if(!s||!s.deck||s.deck.length!==${CLASSIC_MAX}||s.n==null){s={deck:ccDeck(),n:0,round:Date.now()};}
+  if(s.n>=${CLASSIC_MAX})return;
   return {deck:s.deck,n:s.n+1,round:s.round,revealAt:Date.now()+ccOff+3300};
 }
 function ccBtn(n){}
+var CCP={line:['Any line','0000000000111110000000000'],corners:['Four corners','1000100000000000000010001'],x:['X','1000101010001000101010001'],frame:['Picture frame','1111110001100011000111111'],blackout:['Blackout','1111111111111111111111111']};
+function patPaint(k){var m=CCP[k]||CCP.line,h='<div class="pg">';for(var i=0;i<25;i++)h+='<i'+(m[1].charAt(i)==='1'?' class="on"':'')+'></i>';document.getElementById('patbox').innerHTML=h+'</div><div class="pn">'+m[0]+'</div>';}
+patPaint('${CLASSIC_PATTERN_DEFAULT}');
 function addHist(col,num,newest){
   var row=document.getElementById('hrow');
   var mb=document.createElement('div');mb.className='hball'+(newest?' newest':'');
@@ -6251,8 +6264,8 @@ function ccApply(st){
   }
   if(!(n===ccShown+1&&st.revealAt&&st.round===ccRound))ccRem(st,n);
   called=st.deck.slice(0,n).map(function(l){return {col:l[0],num:parseInt(l.slice(1),10),label:l};});
-  document.getElementById('cnt').textContent=(75-n)+' remaining';
-  document.getElementById('hlabel').textContent=n?'Called: '+n+' of 75':'Called numbers';
+  document.getElementById('cnt').textContent=(${CLASSIC_MAX}-n)+' remaining';
+  document.getElementById('hlabel').textContent=n?'Called: '+n+' of ${CLASSIC_MAX}':'Called numbers';
   if(n===ccShown){ccBtn(n);return;}
   var fresh=(n===ccShown+1)&&st.revealAt;
   if(!fresh){
@@ -6312,20 +6325,24 @@ document.addEventListener('fullscreenchange',function(){
 let ccOff=0,ccShown=0,ccRound=null,ccTimer=null,ccBusy=false,ccStarted=false;
 const ccPath=()=>`bingo/sessions/${sessionKey}/caller`;
 function ccDeck(){
-  const d=[];CLASSIC_COLS.forEach((c,ci)=>{for(let n=ci*15+1;n<=ci*15+15;n++)d.push(c+n);});
+  const d=[];CLASSIC_COLS.forEach((c,ci)=>{for(let n=ci*CLASSIC_PER+1;n<=ci*CLASSIC_PER+CLASSIC_PER;n++)d.push(c+n);});
   for(let i=d.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[d[i],d[j]]=[d[j],d[i]];}
   return d;
 }
 function ccStep(s){
-  if(!s||!s.deck||s.deck.length!==75||s.n==null)s={deck:ccDeck(),n:0,round:Date.now()};
-  if(s.n>=75)return;
+  if(!s||!s.deck||s.deck.length!==CLASSIC_MAX||s.n==null)s={deck:ccDeck(),n:0,round:Date.now()};
+  if(s.n>=CLASSIC_MAX)return;
   return {deck:s.deck,n:s.n+1,round:s.round,revealAt:Date.now()+ccOff+3300};
 }
 function ccFresh(){ if(db&&sessionKey) db.ref(ccPath()).set({deck:ccDeck(),n:0,round:Date.now(),revealAt:0}); }
+const CC_PATS={line:['Any line','0000000000111110000000000'],corners:['Four corners','1000100000000000000010001'],x:['X','1000101010001000101010001'],frame:['Picture frame','1111110001100011000111111'],blackout:['Blackout','1111111111111111111111111']};
+function ccShowPattern(k){const m=CC_PATS[k]||CC_PATS.line;CLASSIC_PATTERN=CC_PATS[k]?k:'line';const s=document.getElementById('cc-pattern');if(s)s.value=CLASSIC_PATTERN;const d=document.getElementById('cc-pat-dia');if(d)d.innerHTML='<div style="display:grid;grid-template-columns:repeat(5,11px);gap:2px">'+[...m[1]].map(c=>'<i style="width:11px;height:11px;border-radius:50%;background:'+(c==='1'?'var(--gold)':'rgba(128,128,128,.3)')+'"></i>').join('')+'</div>';}
+function ccSetPattern(k){if(db&&sessionKey)db.ref(`bingo/sessions/${sessionKey}/gameOpts/pattern`).set(k);ccShowPattern(k);}
 function ccListen(){
   if(!db||ccStarted)return;ccStarted=true;
+  db.ref(`bingo/sessions/${sessionKey}/gameOpts/pattern`).on('value',s=>ccShowPattern(s.val()||CLASSIC_PATTERN_DEFAULT));
   db.ref('.info/serverTimeOffset').on('value',s=>{ccOff=s.val()||0;});
-  db.ref(ccPath()).transaction(s=>(s&&s.deck&&s.deck.length===75)?undefined:{deck:ccDeck(),n:0,round:Date.now(),revealAt:0});
+  db.ref(ccPath()).transaction(s=>(s&&s.deck&&s.deck.length===CLASSIC_MAX)?undefined:{deck:ccDeck(),n:0,round:Date.now(),revealAt:0});
   db.ref(ccPath()).on('value',s=>ccApply(s.val()));
 }
 function ccCall(){
@@ -6342,7 +6359,7 @@ document.addEventListener('keydown',e=>{
 });
 function ccBtnState(){
   const b=document.getElementById('cc-call');if(!b)return;
-  const done=ccShown>=75;b.disabled=done||ccBusy;b.textContent=done?'All Called!':'Call Number';
+  const done=ccShown>=CLASSIC_MAX;b.disabled=done||ccBusy;b.textContent=done?'All Called!':'Call Number';
 }
 function ccPaint(st,n){
   const called=st.deck.slice(0,n);
@@ -6356,7 +6373,7 @@ function ccPaint(st,n){
   document.getElementById('cc-letter').style.color=cur?'var(--gold)':'var(--text3)';
   document.getElementById('cc-number').style.color=cur?'var(--gold2)':'var(--text3)';
   document.getElementById('cc-ball').style.borderColor=cur?'var(--gold)':'var(--gold-border)';
-  document.getElementById('cc-count').textContent=(75-n)+' left';
+  document.getElementById('cc-count').textContent=(CLASSIC_MAX-n)+' left';
   document.getElementById('cc-n').textContent=n;
   document.getElementById('cc-balls').innerHTML=called.slice().reverse().map((l,i)=>`<div class="cc-ball${i===0?' newest':''}"><b>${l[0]}</b><span>${l.slice(1)}</span></div>`).join('');
   updateHostStats();syncCalled();
