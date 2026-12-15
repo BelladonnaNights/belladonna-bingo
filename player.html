@@ -259,7 +259,7 @@ body:not(.mp-open) #mp-handle{display:none}
 body.mp-ready:not(.mp-open) #mp-tab{display:block}
 body.mp-open #mp-tab{display:none}
 @media(max-width:760px){body.mp-open{padding-left:0}#mp-pane{width:100vw!important}}
-#mp-tab,#mp-pane,#main-nav,#back-link,#page-host,#page-cards{display:none!important}
+#player-link-indicator,#mp-tab,#mp-pane,#main-nav,#back-link,#page-host,#page-cards{display:none!important}
 </style>
 </head>
 <body>
@@ -525,7 +525,6 @@ body.mp-open #mp-tab{display:none}
 <div class="page" id="page-player" style="display:none">
   <div class="player-page">
     <div id="player-entry-screen">
-      <button class="player-back" onclick="showPage('cards');document.body.classList.remove('player-mode-host')">← Back to Card Generator</button>
       <div class="player-entry-card">
         <div id="player-entry-banner-wrap" style="display:none;line-height:0"></div>
         <div class="player-entry-body">
@@ -545,10 +544,10 @@ body.mp-open #mp-tab{display:none}
       </div>
       <div class="player-controls">
         <div style="flex:1;font-size:13px;color:var(--text2)"><span id="player-info-label"></span></div>
-        <button class="btn btn-accent btn-sm" onclick="claimBingo()" style="font-size:13px;padding:6px 16px;font-weight:600">BINGO!</button>
       </div>
       <div class="bingo-card-wrap" id="player-bingo-card"></div>
       <div class="bingo-status" id="player-status">Tap squares to daub as songs are called.</div>
+      <div style="text-align:center;margin:1.25rem 0 .5rem"><button onclick="claimBingo()" style="font-family:var(--cinzel);font-size:18px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:#201508;background:linear-gradient(110deg,#bd9143,#f3da91,#cdab59);border:1px solid #8b6914;border-radius:99px;padding:14px 56px;cursor:pointer;box-shadow:0 4px 14px rgba(201,168,76,.35)">BINGO!</button></div>
       <div id="spotify-link-wrap" style="display:none;text-align:center;margin-top:1.25rem;padding-bottom:1rem">
         <a id="spotify-link" href="#" target="_blank" rel="noopener"
           style="display:inline-flex;align-items:center;gap:8px;background:#1DB954;color:#fff;text-decoration:none;border-radius:99px;padding:10px 20px;font-size:13px;font-weight:600;font-family:var(--font);transition:opacity .15s"
@@ -5061,7 +5060,8 @@ function initAutoMarkUI(){
 }
 let playerAutoApplied=new Set(),playerAutoOn=false;
 function applyAutoMark(d){
-  playerAutoOn=!!(d&&d.auto);
+  d=null;
+  playerAutoOn=false;
   const ids=new Set(playerAutoOn?(d.ids||[]):[]);
   let changed=false;
   playerAutoApplied.forEach(id=>{if(!ids.has(id)){playerAutoApplied.delete(id);if(playerDaubed.has(id)){playerDaubed.delete(id);changed=true;}}});
@@ -5596,7 +5596,7 @@ function normStr(s){
     .replace(/\s+/g,' ').trim();
 }
 
-function autoTickFromPlayer(title,artist){if(THEMED)return;
+function autoTickFromPlayer(title,artist){return;if(THEMED)return;
   const nt=normStr(title),na=normStr(artist);
   console.log('[Bingo bridge] autoTick called. title='+title+' artist='+artist+' nt='+nt+' na='+na);
   console.log('[Bingo bridge] allSongs count='+allSongs.length+', unplayed='+allSongs.filter(s=>!s.played).length);
