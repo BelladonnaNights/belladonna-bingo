@@ -329,6 +329,12 @@ body.mp-open #mp-tab{display:none}
       <button onclick="document.getElementById('venue-link-bar').style.display='none'" title="Close" aria-label="Close" style="position:absolute;top:6px;right:8px;background:none;border:none;color:#7a5500;font-size:16px;line-height:1;cursor:pointer;padding:4px 6px">✕</button>
       <select id="venue-link-select" onchange="linkToVenue(this.value)" style="display:none;font-family:inherit;font-size:12px;padding:6px 8px;border-radius:6px;max-width:100%"></select>
     </div>
+    <div id="lc-bar" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:1.25rem;padding:10px 16px;border:.5px solid var(--gold-border);border-radius:var(--radius);font-family:var(--cinzel);font-size:11px;letter-spacing:.08em">
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="lc-check" style="width:16px;height:16px;accent-color:var(--gold)"> Running low on cards</label>
+      <select id="lc-venue" style="display:none;font-family:inherit;font-size:12px;padding:6px 8px;border-radius:6px;max-width:100%"></select>
+      <button class="btn btn-ghost btn-sm" id="lc-btn" onclick="lcSubmit()">Submit</button>
+      <span id="lc-msg"></span>
+    </div>
     <div class="host-tabs">
       <button class="host-tab active" id="htab-daub" onclick="switchHostTab('daub')">Live Daubing Board</button>
       <button class="host-tab" id="htab-log" onclick="switchHostTab('log')">Play Log</button>
@@ -5022,7 +5028,70 @@ function linkToVenue(tok){
   if(!tok)return;
   location.href=location.pathname+'?id='+encodeURIComponent(categoryId)+'&session='+encodeURIComponent(categoryId+'_'+tok+'-'+nightKey());
 }
+
+function lcSend(rt,rec){
+  return new Promise((res,rej)=>{
+    let dup=false;
+    rt.ref('bingo/sessions/_cardRequests/'+rec.venueKey+'__'+rec.catId).transaction(old=>{
+      dup=false;
+      if(old&&!(rec.level==='Out'&&old.level!=='Out')){dup=true;return;}
+      return old?Object.assign({},old,{level:rec.level,imported:false}):Object.assign({imported:false},rec);
+    },(e,done)=>{if(e)rej(e);else res(dup?'dup':'sent');},false);
+  });
+}
+// ── RUNNING LOW ON CARDS ── goes to HQ's print run
+function lcLinked(){const id=venueNightId();return id?id.slice(0,-11):'';}
+function lcVenues(){
+  return db.ref('bingo/landing/venues').once('value').then(sn=>{
+    const m={};Object.values(sn.val()||{}).forEach(v=>{if(v&&v.name)m[venueTok(v.name)]=v.name;});return m;
+  });
+}
+function lcInit(){
+  const sel=document.getElementById('lc-venue');if(!sel||!db)return;
+  const tok=lcLinked();
+  if(tok){
+    sel.style.display='none';
+    db.ref('bingo/sessions/_cardRequests/'+tok+'__'+categoryId).on('value',sn=>{
+      const m=document.getElementById('lc-msg');
+      if(sn.val()&&!m.dataset.sent)m.textContent='Already requested';else if(!sn.val()&&!m.dataset.sent)m.textContent='';
+    },()=>{});
+    return;
+  }
+  lcVenues().then(m=>{
+    sel.innerHTML='';sel.add(new Option('Choose venue\u2026',''));
+    Object.keys(m).sort((x,y)=>m[x].localeCompare(m[y])).forEach(t=>sel.add(new Option(m[t],t)));
+    sel.style.display='';
+  }).catch(()=>{});
+}
+/* the host's name comes from tonight's check-in; the request still sends without it */
+function lcHost(tok){
+  const look=new Promise(res=>{
+    const q=()=>firebase.firestore().collection('shifts').where('date','==',nightKey()).get().then(sn=>{
+      const hit=sn.docs.map(d=>d.data()).filter(d=>venueTok(d.venue)===tok&&!d.cancelled);
+      const on=hit.filter(d=>d.status==='ON');res(((on[0]||hit[0])||{}).hostName||'');
+    }).catch(()=>res(''));
+    /* wait for the saved sign-in to load before reading shifts */
+    const run=()=>{const off=firebase.auth().onAuthStateChanged(()=>{setTimeout(()=>off(),0);q();});};
+    const load=(n,next)=>{if(firebase[n])return next();const s=document.createElement('script');s.src='https://www.gstatic.com/firebasejs/10.8.0/firebase-'+n+'-compat.js';s.onload=next;s.onerror=()=>res('');document.head.appendChild(s);};
+    load('auth',()=>load('firestore',run));
+  });
+  return Promise.race([look,new Promise(res=>setTimeout(()=>res(''),4000))]);
+}
+async function lcSubmit(){
+  const box=document.getElementById('lc-check'),btn=document.getElementById('lc-btn'),msg=document.getElementById('lc-msg');
+  if(!box.checked){showToast('Tick "Running low on cards" first');return;}
+  const tok=lcLinked()||document.getElementById('lc-venue').value;
+  if(!tok){showToast('Choose your venue first');return;}
+  btn.disabled=true;btn.textContent='Sending\u2026';
+  try{
+    const names=await lcVenues(),host=await lcHost(tok);
+    const r=await lcSend(db,{venue:names[tok]||tok,venueKey:tok,catId:categoryId,cat:EVENT_TITLE,level:'Low',host:host,at:Date.now()});
+    msg.dataset.sent='1';msg.textContent='';
+    btn.textContent=r==='dup'?'Already requested':'Sent to Thorne: Print run';
+  }catch(e){btn.disabled=false;btn.textContent='Submit';msg.textContent='That did not send. Please tell Ahnna.';}
+}
 function initVenueBar(){
+  lcInit();
   const bar=document.getElementById('venue-link-bar'),txt=document.getElementById('venue-link-text'),sel=document.getElementById('venue-link-select');
   if(!bar)return;
   const id=venueNightId();
