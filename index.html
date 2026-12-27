@@ -127,6 +127,9 @@ html,body{min-height:100%;font-family:var(--font);background:var(--bg);color:var
 .cat-coming{font-size:11px;color:var(--text3);font-family:var(--serif);font-style:italic}
 .cat-arrow{position:absolute;top:10px;right:10px;background:rgba(10,10,10,.8);border:1px solid var(--gold-border);border-radius:50%;width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--gold2);opacity:0;transition:opacity .2s}
 .cat-card:hover .cat-arrow{opacity:1}
+.type-head{grid-column:1/-1;display:flex;align-items:center;gap:12px;margin-top:14px;padding-bottom:8px;border-bottom:1px solid var(--border);font-family:var(--cinzel);font-size:18px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--gold2)}
+.type-head:first-child{margin-top:0}
+.admin-type-head{margin:16px 0 4px;padding-bottom:6px;border-bottom:1px solid var(--border);font-family:var(--cinzel);font-size:12px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--gold2)}
 .cat-group{grid-column:1/-1;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--surface)}
 .cat-group>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;padding:14px 18px;font-family:var(--cinzel);font-size:13px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--gold2)}
 .cat-group>summary::-webkit-details-marker{display:none}
@@ -1209,7 +1212,7 @@ function openBannerMenu(btn, ev) {
 TEXT_BANNERS = BANNER_MODE !== 'img';
 function textBannerHTML(title, style) {
   var t = String(title == null ? '' : title).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-  return '<div class="txt-banner" style="' + bannerStyleAttr() + (style || '') + '"><span class="txt-banner-t" style="' + bannerTextAttr() + '">' + t + '</span></div>';
+  return '<div class="txt-banner" style="' + bannerStyleAttr() + (style || '') + '"><span class="txt-banner-t" style="' + bannerTextAttr() + '">' + t.replace(/\u2605/g, (BANNER_STYLES[BANNER_MODE] || {}).shine ? '<span style="-webkit-text-fill-color:#dcc06e;color:#dcc06e">\u2605</span>' : '\u2605') + '</span></div>';
 }
 function fitTextBanners() {
   var groups = new Map();
@@ -1255,6 +1258,8 @@ function refreshGroupList() {
   names.sort(function(a, b) { return a.localeCompare(b); });
   dl.innerHTML = names.map(function(n) { return '<option value="' + esc(n) + '">'; }).join('');
 }
+var BINGO_TYPES = [['music', 'Music Bingo'], ['themed', 'Wildcard Bingo'], ['classic', 'Classic Bingo']];
+function bingoTypeOf(c) { return c.themedBingo ? 'themed' : (c.classicBingo ? 'classic' : 'music'); }
 function renderGrid() {
   var q = document.getElementById('search-input').value.toLowerCase();
   var grid = document.getElementById('cat-grid');
@@ -1274,7 +1279,8 @@ function renderGrid() {
     });
   }
   var countEl = document.getElementById('cat-count');
-  countEl.textContent = filtered.length === 0 ? '' : filtered.length === 1 ? '1 playlist' : filtered.length + ' playlists';
+  var allMusic = filtered.every(function(c) { return bingoTypeOf(c) === 'music'; });
+  countEl.textContent = filtered.length === 0 ? '' : filtered.length + ' ' + (allMusic ? 'playlist' : 'game') + (filtered.length === 1 ? '' : 's');
   if (!filtered.length) {
     grid.innerHTML = '<div class="empty"><span class="empty-icon">♪</span><div class="empty-text">' + (categories.length === 0 ? 'No playlists yet — open Admin to add your first one.' : 'No playlists match your search.') + '</div></div>';
     return;
@@ -1293,22 +1299,29 @@ function renderGrid() {
     var href = isLive ? appUrl : '#';
     return '<a class="cat-card' + (!isLive ? ' coming-soon' : '') + '" href="' + href + '" target="_self">' + imgHTML + (TEXT_BANNERS ? '' : '<div class="cat-body"><div class="cat-title">' + c.title + (c.fullCatalog ? ' <span class="cat-star" title="Every song is in my catalog">&#9733;</span>' : '') + '</div><div class="cat-meta">' + scheduledHTML + genreHTML + comingHTML + '</div></div>') + arrowHTML + '</a>';
   };
-  // Categories with a "collapsible section" name are tucked into one closed section each (open automatically while searching, or when one is on tonight's schedule)
+  // Music, Wildcard and Classic Bingo each get their own section.
+  // Inside each, categories with a "collapsible section" name are tucked into one closed section each (open automatically while searching, or when one is on tonight's schedule)
   var searching = !!q || activeFilter !== 'all';
-  var plain = [], groups = {}, gkeys = [];
-  filtered.forEach(function(c) {
-    var g = String(c.group || '').trim();
-    if (!g) { plain.push(c); return; }
-    var k = g.toLowerCase();
-    if (!groups[k]) { groups[k] = { name: g, list: [] }; gkeys.push(k); }
-    groups[k].list.push(c);
-  });
-  gkeys.sort(function(a, b) { return groups[a].name.localeCompare(groups[b].name); });
-  var html = plain.map(card).join('');
-  gkeys.forEach(function(k) {
-    var g = groups[k];
-    var open = searching || grpOpen[k] || g.list.some(function(c) { return scheduledIds.indexOf(c.id) !== -1; });
-    html += '<details class="cat-group" data-gk="' + esc(k) + '"' + (open ? ' open' : '') + '><summary>' + esc(g.name) + '<span class="gcount">' + g.list.length + (g.list.length === 1 ? ' playlist' : ' playlists') + '</span></summary><div class="cat-group-grid">' + g.list.map(card).join('') + '</div></details>';
+  var html = '';
+  BINGO_TYPES.forEach(function(type) {
+    var list = filtered.filter(function(c) { return bingoTypeOf(c) === type[0]; });
+    if (!list.length) return;
+    var plain = [], groups = {}, gkeys = [];
+    list.forEach(function(c) {
+      var g = String(c.group || '').trim();
+      if (!g) { plain.push(c); return; }
+      var k = g.toLowerCase();
+      if (!groups[k]) { groups[k] = { name: g, list: [] }; gkeys.push(k); }
+      groups[k].list.push(c);
+    });
+    gkeys.sort(function(a, b) { return groups[a].name.localeCompare(groups[b].name); });
+    var noun = type[0] === 'music' ? ['playlist', 'playlists'] : ['game', 'games'];
+    html += '<h2 class="type-head">' + type[1] + '</h2>' + plain.map(card).join('');
+    gkeys.forEach(function(k) {
+      var g = groups[k], gk = type[0] === 'music' ? k : type[0] + ':' + k;
+      var open = searching || grpOpen[gk] || g.list.some(function(c) { return scheduledIds.indexOf(c.id) !== -1; });
+      html += '<details class="cat-group" data-gk="' + esc(gk) + '"' + (open ? ' open' : '') + '><summary>' + esc(g.name) + '<span class="gcount">' + g.list.length + ' ' + noun[g.list.length === 1 ? 0 : 1] + '</span></summary><div class="cat-group-grid">' + g.list.map(card).join('') + '</div></details>';
+    });
   });
   grid.innerHTML = html;
   grid.querySelectorAll('details.cat-group').forEach(function(d) {
@@ -1365,7 +1378,14 @@ function renderAdminList() {
     return;
   }
   var html = '';
+  visible = visible.slice().sort(function(a, b) {
+    var order = function(c) { return ['music', 'themed', 'classic'].indexOf(bingoTypeOf(c)); };
+    return order(a) - order(b);
+  });
+  var lastType = '';
   visible.forEach(function(c) {
+    var type = bingoTypeOf(c);
+    if (type !== lastType) { lastType = type; html += '<div class="admin-type-head">' + BINGO_TYPES.filter(function(t) { return t[0] === type; })[0][1] + '</div>'; }
     var thumb = c.image ? '<img class="admin-item-thumb" src="' + c.image + '" alt="' + c.title + '" onerror="this.style.background=\'var(--surface3)\'">' : '<div class="admin-item-thumb"></div>';
     var genres = getGenres(c);
     var meta = (c.group ? 'Section: ' + c.group + ' · ' : '') + (genres.length ? genres.join(', ') : 'No genre') + ' · ' + (c.status === 'coming' ? 'Coming soon' : 'Live') + ' · ' + vaultLinkLabel(c);
