@@ -1346,6 +1346,14 @@ function setFilter(val) { activeFilter = val; buildFilterPills(); renderGrid(); 
 // ── ADMIN ─────────────────────────────────────────────────────────────────────
 function openAdmin() {
   document.getElementById('admin-overlay').classList.add('show');
+  // Sign-in can still be loading: wait for the account before judging its access.
+  if (!adminUnlocked && !bingoUserProfile) {
+    document.getElementById('pw-screen').style.display = '';
+    document.getElementById('admin-panel').style.display = 'none';
+    document.getElementById('pw-screen-msg').textContent = 'Checking your Belladonna Gateway access…';
+    setTimeout(function(){ if (document.getElementById('admin-overlay').classList.contains('show')) openAdmin(); }, 400);
+    return;
+  }
   // The whole app already required signing in to load at all, so by the time
   // anyone can click this button they're a known, verified account — no
   // further redirect or re-sign-in, just a direct check of that account's
