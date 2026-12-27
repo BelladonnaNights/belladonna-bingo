@@ -1258,7 +1258,7 @@ function refreshGroupList() {
   names.sort(function(a, b) { return a.localeCompare(b); });
   dl.innerHTML = names.map(function(n) { return '<option value="' + esc(n) + '">'; }).join('');
 }
-var BINGO_TYPES = [['music', 'Music Bingo'], ['themed', 'Wildcard Bingo'], ['classic', 'Classic Bingo']];
+var BINGO_TYPES = [['classic', 'Classic Bingo'], ['music', 'Music Bingo'], ['themed', 'Wildcard Bingo']];
 function bingoTypeOf(c) { return c.themedBingo ? 'themed' : (c.classicBingo ? 'classic' : 'music'); }
 function renderGrid() {
   var q = document.getElementById('search-input').value.toLowerCase();
@@ -1379,7 +1379,7 @@ function renderAdminList() {
   }
   var html = '';
   visible = visible.slice().sort(function(a, b) {
-    var order = function(c) { return ['music', 'themed', 'classic'].indexOf(bingoTypeOf(c)); };
+    var order = function(c) { return ['classic', 'music', 'themed'].indexOf(bingoTypeOf(c)); };
     return order(a) - order(b);
   });
   var lastType = '';
