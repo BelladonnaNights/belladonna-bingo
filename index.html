@@ -367,6 +367,14 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
           <input type="checkbox" id="f-classic-bingo" style="display:none">
           <div class="form-hint" id="bingo-type-hint"></div>
         </div>
+        <div class="form-group" id="section-group">
+          <label class="form-label">Section</label>
+          <select class="form-input" id="f-section" onchange="sectionPicked=true">
+            <option value="evergreen">Evergreen</option>
+            <option value="themed">Themed</option>
+            <option value="holiday">Holiday</option>
+          </select>
+        </div>
         <div class="form-group" id="classic-opts" style="display:none">
           <label class="form-label">Classic Bingo options</label>
           <div style="display:flex;gap:10px;flex-wrap:wrap">
@@ -1403,8 +1411,29 @@ function renderAdminList() {
 }
 
 function updateSongCount() { vaultSelectChanged(); }
+// Evergreen / Themed / Holiday: one record shared with HQ → Bingo Cards and the Vault, keyed by category name.
+var sectionPicked = false;
+function sectionKey(n) { return String(n || '').toLowerCase().replace(/bingo/g, '').replace(/[^a-z0-9]/g, ''); }
+function showSection(c) {
+  sectionPicked = false;
+  var el = document.getElementById('f-section');
+  var guess = function(){ return c && /hallowe|christmas|xmas|holiday|thanksgiving|valentine|patrick|easter|new ?year|4th of july|fourth of july|mardi gras|cinco de mayo|gingerbread/i.test([c.title, c.group, c.genre].concat(c.genres || []).join(' ')) ? 'holiday' : 'evergreen'; };
+  el.value = guess();
+  if (!c || !bingoDbFs) return;
+  bingoDbFs.collection('agent_config').doc('bingo_stock').get().then(function(s) {
+    var filed = ((s.exists && s.data().groups) || {})[sectionKey(c.title)];
+    if (filed && !sectionPicked && document.getElementById('edit-id').value === c.id) el.value = filed;
+  }).catch(function(e){ console.warn('card sections', e); });
+}
+function saveSection(title) {
+  if (!sectionPicked || !bingoDbFs || !sectionKey(title)) return;
+  var groups = {}; groups[sectionKey(title)] = document.getElementById('f-section').value;
+  bingoDbFs.collection('agent_config').doc('bingo_stock').set({ groups: groups }, { merge: true })
+    .catch(function(e){ showToast('Section not saved: ' + e.message); });
+}
 function bingoTypeChanged() {
   var t = document.getElementById('f-bingo-type').value;
+  document.getElementById('section-group').style.display = (t === 'music') ? '' : 'none';
   document.getElementById('f-classic-bingo').checked = (t === 'classic');
   document.getElementById('classic-opts').style.display = (t === 'classic') ? '' : 'none';
   document.getElementById('song-source-group').style.display = (t === 'classic') ? 'none' : '';
@@ -1420,6 +1449,7 @@ function resetForm() {
   document.getElementById('f-classic-bingo').checked = false;
   document.getElementById('f-classic-range').value = '75'; document.getElementById('f-classic-pattern').value = 'line';
   document.getElementById('f-bingo-type').value = 'music'; bingoTypeChanged();
+  showSection(null);
   document.getElementById('f-full-catalog').checked = false;
   document.getElementById('f-vm-show').checked = false;
   document.getElementById('f-status').value = 'live';
@@ -1452,6 +1482,7 @@ function editCategory(id) {
   document.getElementById('f-classic-range').value = String(c.classicRange === 50 ? 50 : 75); document.getElementById('f-classic-pattern').value = c.classicPattern || 'line';
   document.getElementById('f-bingo-type').value = c.classicBingo ? 'classic' : (c.themedBingo ? 'themed' : 'music'); bingoTypeChanged();
   document.getElementById('f-full-catalog').checked = !!c.fullCatalog;
+  showSection(c);
   document.getElementById('f-vm-show').checked = !!(c.venueMenu && c.venueMenu.show);
   document.getElementById('f-vm-description').value = (c.venueMenu && c.venueMenu.description) || '';
   document.getElementById('f-vm-banner').value = (c.venueMenu && c.venueMenu.bannerUrl) || '';
@@ -1518,7 +1549,7 @@ function saveCategory() {
   // existing category's unified flag, whatever it is, survives an edit).
   catData.fullCatalog = document.getElementById('f-full-catalog').checked;
   if (!editId) catData.unified = true;
-  var finish = function(){ saveToFirebase(catData); resetForm(); showToast(editId ? 'Updated!' : 'Category added!'); };
+  var finish = function(){ if (!isClassic && !isThemed) saveSection(title); saveToFirebase(catData); resetForm(); showToast(editId ? 'Updated!' : 'Category added!'); };
   if (vaultListId === '__new__') {
     createVaultList(title, songs, isThemed).then(function(newId){ catData.vaultListId = newId; if (!songs) catData.songs = ''; finish(); }).catch(function(err){ showToast('Could not create the Vault list: ' + (err && err.message || err)); });
     return;
