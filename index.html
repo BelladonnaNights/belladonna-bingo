@@ -273,6 +273,34 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
   .adm-tools>.btn-primary{width:100%}
   .adm-gap{display:none}
 }
+
+/* ── Top bar: one tidy row ── */
+.nav{gap:16px}
+.nav-right{flex-wrap:nowrap;gap:8px}
+.nav .nav-btn{height:38px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 16px;font-size:12px}
+.nav-loc{height:38px;background:var(--surface2);border:1px solid var(--gold-border);border-radius:var(--radius);color:var(--gold);padding:0 10px;font-family:var(--cinzel);font-size:12px}
+.nav-acct{position:relative}
+.nav-acct>summary{list-style:none;cursor:pointer}
+.nav-acct>summary::-webkit-details-marker{display:none}
+.nav-menu{position:absolute;right:0;top:46px;min-width:200px;background:#141414;border:1px solid var(--gold-border2);border-radius:var(--radius);padding:6px;display:flex;flex-direction:column;z-index:300;box-shadow:0 12px 30px rgba(0,0,0,.6)}
+.nav-menu .nav-user-label{font-size:12px;color:var(--text2);padding:6px 12px}
+.nav-menu .nav-user-label:empty{display:none}
+.nav-menu a,.nav-menu button{background:none;border:0;text-align:left;text-decoration:none;color:var(--gold);font-family:var(--cinzel);font-size:12px;letter-spacing:.1em;text-transform:uppercase;padding:11px 12px;border-radius:6px;cursor:pointer}
+.nav-menu a:hover,.nav-menu button:hover{background:var(--gold-dim)}
+@media(max-width:700px){
+  .nav{flex-direction:column;align-items:stretch;gap:8px;padding:8px 12px}
+  .nav-right{flex-wrap:wrap}
+  .nav-right>.nav-loc{flex:1 1 100%}
+  .nav-right>.nav-btn,.nav-right>.nav-acct{flex:1 1 40%}
+  .nav-acct>summary{width:100%}
+}
+/* Admin list: one searchable column, no banner pictures */
+.adm .admin-list{display:flex;flex-direction:column;gap:6px}
+.adm .admin-item{flex-direction:row;align-items:center;gap:12px;padding:10px 14px}
+.adm .admin-item-info{padding:0}
+.adm .admin-item-actions{padding:0}
+.adm .admin-item-actions .btn-accent{flex:0 0 auto;padding:7px 22px}
+.adm .admin-type-head{margin:14px 0 2px}
 </style>
 </head>
 <body>
@@ -283,14 +311,18 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
     <div class="nav-title">MUSIC<span>BINGO</span></div>
   </div>
   <div class="nav-right">
-    <span class="nav-user-label" id="bingo-user-label" style="font-size:11px;color:var(--text3);margin-right:6px;"></span>
-    <select id="bingo-location-select" onchange="setBingoLocation(this.value)" style="display:none;background:var(--surface2);border:1px solid var(--border);border-radius:999px;color:var(--gold);padding:4px 10px;font-size:11px;margin-right:6px;"></select>
-    <a href="https://belladonnanights.github.io/belladonna-gateway/accounts.html?view=account" class="nav-btn nav-btn-ghost" style="font-size:9px;text-decoration:none;">My Account</a>
-    <button class="nav-btn nav-btn-ghost" onclick="bingoGatewaySignOut()" style="font-size:9px;">Sign Out</button>
-    <button class="nav-btn banner-toggle-btn" id="banner-toggle-btn" onclick="openBannerMenu(this,event)" title="Switch between the colour banner images and a plain white banner showing just the category name">Banners: Images</button>
-    <button class="nav-btn" onclick="openAdmin()">Admin ⚙</button>
-    <button class="nav-btn nav-btn-sched" onclick="openScheduleBtn()">Schedule</button>
-    <button class="nav-btn nav-btn-sched" id="likes-nav-btn" onclick="openLikes()" style="display:none">&#9829; Venue Likes</button>
+    <select id="bingo-location-select" onchange="setBingoLocation(this.value)" class="nav-loc" aria-label="Location" style="display:none"></select>
+    <button class="nav-btn" onclick="openScheduleBtn()">Schedule</button>
+    <button class="nav-btn" id="likes-nav-btn" onclick="openLikes()" style="display:none">&#9829; Venue Likes</button>
+    <button class="nav-btn" onclick="openAdmin()">Admin</button>
+    <details class="nav-acct" id="nav-acct">
+      <summary class="nav-btn">Account &#9662;</summary>
+      <div class="nav-menu">
+        <span class="nav-user-label" id="bingo-user-label"></span>
+        <a href="https://belladonnanights.github.io/belladonna-gateway/accounts.html?view=account">My Account</a>
+        <button type="button" onclick="bingoGatewaySignOut()">Sign Out</button>
+      </div>
+    </details>
   </div>
 </nav>
 
@@ -1404,10 +1436,9 @@ function renderAdminList() {
   visible.forEach(function(c) {
     var type = bingoTypeOf(c);
     if (type !== lastType) { lastType = type; html += '<div class="admin-type-head">' + BINGO_TYPES.filter(function(t) { return t[0] === type; })[0][1] + '</div>'; }
-    var thumb = c.image ? '<img class="admin-item-thumb" src="' + c.image + '" alt="' + c.title + '" onerror="this.style.background=\'var(--surface3)\'">' : '<div class="admin-item-thumb"></div>';
     var genres = getGenres(c);
     var meta = (c.group ? 'Group: ' + c.group + ' · ' : '') + (genres.length ? genres.join(', ') : 'No genre') + ' · ' + (c.status === 'coming' ? 'Coming soon' : 'Live') + ' · ' + vaultLinkLabel(c);
-    html += '<div class="admin-item">' + thumb + '<div class="admin-item-info"><div class="admin-item-title">' + c.title + '</div><div class="admin-item-meta">' + meta + '</div></div><div class="admin-item-actions"><button class="btn-accent" onclick="editCategory(\'' + c.id + '\')">Edit</button><button class="btn btn-danger btn-sm" onclick="promptDelete(\'' + c.id + '\',\'' + c.title.replace(/'/g, "\\'") + '\')">Delete</button></div></div>';
+    html += '<div class="admin-item"><div class="admin-item-info"><div class="admin-item-title">' + c.title + '</div><div class="admin-item-meta">' + meta + '</div></div><div class="admin-item-actions"><button class="btn-accent" onclick="editCategory(\'' + c.id + '\')">Edit</button><button class="btn btn-danger btn-sm" onclick="promptDelete(\'' + c.id + '\',\'' + c.title.replace(/'/g, "\\'") + '\')">Delete</button></div></div>';
   });
   list.innerHTML = html;
 }
@@ -2154,6 +2185,7 @@ function showToast(msg) {
 document.addEventListener('keydown', function(e) {
   if (e.key === 'Escape') { closeAdmin(); cancelDelete(); closeAdminSched(); closeLikes(); document.getElementById('host-sched-overlay').classList.remove('show'); }
 });
+document.addEventListener('click', function(e) { var m = document.getElementById('nav-acct'); if (m && m.open && !m.contains(e.target)) m.open = false; });
 document.getElementById('cat-overlay').addEventListener('click', function(e) {
   if (e.target === document.getElementById('cat-overlay') && !document.getElementById('f-title').value.trim()) closeCatForm();
 });
