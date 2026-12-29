@@ -220,6 +220,59 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
 #checkin-drop .ci-s{font-size:.82rem;margin:0 0 10px;opacity:.8}
 #checkin-drop .ci-x{position:absolute;top:6px;right:8px;background:none;border:0;color:#1a1405;font-size:1.2rem;line-height:1;cursor:pointer;padding:4px 8px}
 #checkin-drop .ci-y{background:#1a1405;color:#f5df90;border:0;border-radius:8px;padding:7px 22px;font-weight:700;cursor:pointer;font-family:inherit}
+
+/* ── Admin: full screen, and a wide two-column category pop-up ── */
+.modal.adm{width:100%;height:100%;max-height:100%;border:0;border-radius:0}
+.adm-head{border-bottom:1px solid var(--gold-border);padding:14px 24px;flex-shrink:0}
+.adm-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.adm-row:first-child{justify-content:space-between;margin-bottom:12px}
+.adm-title{font-family:var(--cinzel);font-size:20px;letter-spacing:.1em;text-transform:uppercase;color:var(--gold2)}
+.adm-find{display:flex;align-items:center;gap:8px;font-family:var(--cinzel);font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--text2)}
+.adm .adm-search{width:260px}
+.adm .adm-filter{width:auto}
+.adm-gap{flex:1}
+.adm .modal-body{padding:20px 24px}
+.adm-logo{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;border:1px solid var(--border);border-radius:var(--radius-lg);padding:14px;margin-bottom:18px}
+.adm-logo[hidden]{display:none}
+.adm .admin-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.adm .admin-type-head{grid-column:1/-1;margin:10px 0 0;font-size:14px}
+.adm .admin-item{flex-direction:column;align-items:stretch;gap:0;padding:0;overflow:hidden}
+.adm .admin-item-thumb{width:100%;border-radius:0}
+.adm .admin-item-info{padding:10px 12px 4px}
+.adm .admin-item-title{font-size:14px;white-space:normal}
+.adm .admin-item-meta{font-size:12px;white-space:normal;color:var(--text2)}
+.adm .admin-item-actions{padding:8px 12px 12px;justify-content:space-between}
+.adm .admin-item-actions .btn-accent{flex:1}
+.modal.cf{width:min(1120px,96vw);max-height:94vh}
+.cf .modal-body{padding:18px}
+.cf-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+.cf-side{display:flex;flex-direction:column;gap:16px}
+.cf-card{background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-lg);padding:16px;min-width:0}
+.cf-card h3,.cf-more>summary{font-family:var(--cinzel);font-size:13px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--gold2)}
+.cf-card h3{margin-bottom:14px}
+.cf-card .form-input{background:var(--surface);border-color:var(--border2)}
+.cf-card .form-label{color:var(--text2);font-size:12px;font-weight:600}
+.cf .form-hint{color:var(--text2);font-size:12px}
+.cf-card .form-group{margin-bottom:12px}
+.cf-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+.cf-typehint{margin:-4px 0 12px}
+.cf-check{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px;color:var(--text)}
+.cf-check input{accent-color:var(--gold);width:17px;height:17px;flex-shrink:0}
+.cf-more{margin-top:16px}
+.cf-more>summary{cursor:pointer}
+.cf-more[open]>summary{margin-bottom:14px}
+#where-shows-box{margin-top:16px}
+.cf-where{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--text2)}
+@media(max-width:760px){
+  .cf-cols,.cf-two{grid-template-columns:minmax(0,1fr)}
+  .modal.cf{width:100%;height:100%;max-height:100%;border-radius:0}
+  .adm-head,.adm .modal-body{padding:12px}
+  .adm-find{flex:1 1 100%}
+  .adm .adm-search{flex:1;width:auto;min-width:0}
+  .adm .adm-filter{flex:1 1 100%}
+  .adm-tools>.btn-primary{width:100%}
+  .adm-gap{display:none}
+}
 </style>
 </head>
 <body>
@@ -304,160 +357,104 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
     <p id="pw-screen-msg">Checking your Belladonna Gateway access…</p>
     <button class="btn btn-ghost btn-sm" onclick="closeAdmin()" style="margin-top:12px;width:100%">Cancel</button>
   </div>
-  <div class="modal" id="admin-panel" style="display:none">
-    <div class="modal-header">
-      <div class="modal-title">Manage Categories</div>
-      <div style="display:flex;align-items:center;gap:0.6rem;">
-        <button class="btn btn-ghost btn-sm banner-toggle-btn" onclick="openBannerMenu(this,event)" title="Switch between the colour banner images and a plain white banner showing just the category name">Banners: Images</button>
+  <div class="modal adm" id="admin-panel" style="display:none">
+    <div class="adm-head">
+      <div class="adm-row">
+        <div class="adm-title">Manage Categories</div>
+        <button class="modal-close" onclick="closeAdmin()" aria-label="Close">✕</button>
+      </div>
+      <div class="adm-row adm-tools">
+        <button class="btn btn-primary" onclick="addCategory()">+ Add Category</button>
+        <label class="adm-find">Search <input class="form-input adm-search" type="search" id="admin-search" oninput="renderAdminList()"></label>
+        <select class="form-input adm-filter" id="admin-type" aria-label="Show" onchange="renderAdminList()">
+          <option value="">All Types</option><option value="classic">Classic Bingo</option><option value="music">Music Bingo</option><option value="themed">Wildcard Bingo</option>
+        </select>
+        <span class="adm-gap"></span>
+        <button class="btn btn-ghost btn-sm" onclick="autoLinkByName()" title="Link every unlinked category to the Vault list with the same name">Link All By Name</button>
+        <button class="btn btn-ghost btn-sm banner-toggle-btn" onclick="openBannerMenu(this,event)">Banners: Images</button>
+        <button class="btn btn-ghost btn-sm" onclick="var l=document.getElementById('adm-logo');l.hidden=!l.hidden">Site Logo</button>
         <button class="btn btn-ghost btn-sm" onclick="bingoGatewaySignOut()">Sign Out</button>
-        <button class="modal-close" onclick="closeAdmin()">✕</button>
       </div>
     </div>
     <div class="modal-body">
-      <div style="margin-bottom:1.5rem">
-        <div class="form-label">Site logo</div>
-        <div class="logo-field">
-          <img class="logo-preview" id="logo-preview-img" src="" alt="">
-          <div class="logo-field-inputs">
-            <input class="form-input" type="text" id="logo-url-input" placeholder="https://yoursite.com/logo.png" oninput="previewLogo()" style="margin-bottom:6px">
-            <div style="font-size:11px;color:var(--text3);font-style:italic">Paste your logo URL — appears in the nav and hero.</div>
-          </div>
-        </div>
-        <button class="btn btn-primary btn-sm" onclick="saveLogo()">Save logo</button>
+      <div class="adm-logo" id="adm-logo" hidden>
+        <img class="logo-preview" id="logo-preview-img" src="" alt="">
+        <div style="flex:1;min-width:200px"><label class="form-label">Site Logo Address</label><input class="form-input" type="text" id="logo-url-input" oninput="previewLogo()"></div>
+        <button class="btn btn-primary btn-sm" onclick="saveLogo()">Save Logo</button>
       </div>
-      <div style="border-top:1px solid var(--border);margin-bottom:1.5rem"></div>
-      <div style="background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-lg);padding:1.25rem;margin-bottom:1.5rem" id="cat-form-wrap">
-        <div style="font-size:12px;font-weight:600;color:var(--gold2);margin-bottom:1rem;font-family:var(--cinzel);letter-spacing:.08em;text-transform:uppercase" id="form-mode-label">Add New Category</div>
-        <input type="hidden" id="edit-id">
-        <div class="form-group">
-          <label class="form-label">Category title</label>
-          <input class="form-input" type="text" id="f-title" placeholder="e.g. 90s Hip Hop" oninput="vaultTitleTyped()">
-        </div>
-        <div class="form-group">
-          <label class="form-label">Genre tags <span style="color:var(--text3);font-weight:400;text-transform:none;letter-spacing:0">(comma separated)</span></label>
-          <input class="form-input" type="text" id="f-genre" placeholder="e.g. Hip Hop, R&B">
-        </div>
-        <div class="form-group">
-          <label class="form-label">Status</label>
-          <select class="form-input" id="f-status">
-            <option value="live">Live</option>
-            <option value="coming">Coming soon</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label class="form-label">Collapsible section <span style="color:var(--text3);font-weight:400;text-transform:none;letter-spacing:0">(optional)</span></label>
-          <input class="form-input" type="text" id="f-group" list="group-list" autocomplete="off">
-          <datalist id="group-list"></datalist>
-          <div class="form-hint">Categories with the same section name are tucked into one collapsed section on this page, like Christmas. Leave it blank to keep the category in the main list.</div>
-        </div>
-        <div class="form-group">
-          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-family:var(--cinzel);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--gold)">
-            <input type="checkbox" id="f-full-catalog" style="accent-color:var(--gold);width:15px;height:15px">
-            &#9733; I have every song in my catalog
-          </label>
-          <div class="form-hint">Puts a star next to the title on this page. It never prints on the cards.</div>
-        </div>
-        <div class="form-group">
-          <label class="form-label">Bingo type</label>
-          <select class="form-input" id="f-bingo-type" onchange="bingoTypeChanged()">
-            <option value="music">Music Bingo (songs from a Vault list)</option>
-            <option value="classic">Classic Bingo (B-I-N-G-O numbers, ball cage)</option>
-            <option value="themed">Wildcard Bingo (words, phrases, emojis or pictures, card draw)</option>
-          </select>
-          <input type="checkbox" id="f-classic-bingo" style="display:none">
-          <div class="form-hint" id="bingo-type-hint"></div>
-        </div>
-        <div class="form-group" id="section-group">
-          <label class="form-label">Section</label>
-          <select class="form-input" id="f-section" onchange="sectionPicked=true">
-            <option value="evergreen">Evergreen</option>
-            <option value="themed">Themed</option>
-            <option value="holiday">Holiday</option>
-          </select>
-        </div>
-        <div class="form-group" id="classic-opts" style="display:none">
-          <label class="form-label">Classic Bingo options</label>
-          <div style="display:flex;gap:10px;flex-wrap:wrap">
-            <select class="form-input" id="f-classic-range" style="flex:1;min-width:180px">
-              <option value="75">Standard (numbers 1&ndash;75)</option>
-              <option value="50">Quick round (numbers 1&ndash;50)</option>
-            </select>
-            <select class="form-input" id="f-classic-pattern" style="flex:1;min-width:180px">
-              <option value="line">Any line</option>
-              <option value="corners">Four corners</option>
-              <option value="x">X</option>
-              <option value="frame">Picture frame</option>
-              <option value="blackout">Blackout</option>
-            </select>
-          </div>
-          <div class="form-hint">The host can change the winning pattern during the game. It shows on the host board and on the TV.</div>
-        </div>
-        <div class="form-group">
-          <label class="form-label">Spotify playlist URL <span style="color:var(--text3);font-weight:400;text-transform:none;letter-spacing:0">(optional)</span></label>
-          <input class="form-input" type="text" id="f-spotify" placeholder="https://open.spotify.com/playlist/...">
-          <div class="form-hint">Players see a Spotify button on their card screen.</div>
-        </div>
-        <div class="form-group">
-          <label class="form-label">Spotify QR code image URL <span style="color:var(--text3);font-weight:400;text-transform:none;letter-spacing:0">(optional)</span></label>
-          <input class="form-input" type="text" id="f-spotify-qr" placeholder="https://yoursite.com/spotify-qr.png">
-          <div class="form-hint">Appears on printed host sheets and player cards.</div>
-        </div>
-        <div class="form-group">
-          <label class="form-label">Banner image URL</label>
-          <input class="form-input" type="text" id="f-image" placeholder="https://yoursite.com/banner.jpg" oninput="previewBanner()">
-          <div class="form-hint">Use your Wix published image URL (1554×319px)</div>
-          <img class="banner-preview" id="banner-preview-img" src="" alt="" style="display:none">
-        </div>
-        <div class="form-group">
-          <label class="form-label">Square image URL <span style="color:var(--text3);font-weight:400;">(optional)</span></label>
-          <input class="form-input" type="text" id="f-square-image" placeholder="https://yoursite.com/square.jpg" oninput="previewSquareImage()">
-          <div class="form-hint">A square (1:1) crop — this is what the Planner app shows for this category, since the banner's wide shape doesn't work as a small thumbnail.</div>
-          <img class="banner-preview" id="square-preview-img" src="" alt="" style="display:none;width:80px;height:80px;object-fit:cover;">
-        </div>
-        <div class="form-group" id="song-source-group">
-          <label class="form-label"><span id="song-source-label">Song list</span> <span style="color:var(--text3);font-weight:400;text-transform:none;letter-spacing:0">(from the Vault)</span></label>
-          <select class="form-input" id="f-vault-list" onchange="vaultSelectChanged()"></select>
-          <div id="song-format-wrap" style="margin-top:8px"><label class="form-label" style="margin-bottom:4px">Show songs as</label>
-            <select class="form-input" id="f-song-format" onchange="vaultSelectChanged()"><option value="show">Song – Movie / Show</option><option value="artist">Song – Artist</option></select>
-            <div class="form-hint">Pick how each song reads on the bingo app. If a song has no movie/show, its artist is shown instead.</div></div>
-          <textarea id="f-songs" style="display:none"></textarea>
-          <div id="song-count-label" style="font-size:11px;color:var(--text3);margin-top:4px"></div>
-          <div class="form-hint">Songs come from the Bingo list you pick in the Vault, and update here whenever that list changes. Choose &ldquo;Create a new Vault list&rdquo; if there isn&rsquo;t a matching one yet.</div>
-        </div>
-        <div style="border-top:1px solid var(--border);margin:1.25rem 0;padding-top:1rem">
-          <div style="font-size:11px;font-weight:600;color:var(--gold);margin-bottom:.75rem;font-family:var(--cinzel);letter-spacing:.1em;text-transform:uppercase">Venue Menu</div>
-          <div class="form-group">
-            <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
-              <input type="checkbox" id="f-vm-show" style="accent-color:var(--gold);width:15px;height:15px">
-              <span class="form-label" style="margin:0">Show this category on the Venue Menu</span>
-            </label>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Description for venues</label>
-            <textarea class="form-input" id="f-vm-description" rows="3" style="resize:vertical" placeholder="What venues see on the menu — a short pitch for this category…"></textarea>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Venue Menu Banner URL <span style="color:var(--text3);font-weight:400;text-transform:none;letter-spacing:0">(optional — reuses the Banner image above if left blank)</span></label>
-            <input class="form-input" type="text" id="f-vm-banner" placeholder="https://…">
-          </div>
-        </div>
-        <!-- WHERE THIS SHOWS — read-only cross-app reference. Same doc
-             everywhere, so this just says where else it's already living. -->
-        <div id="where-shows-box" style="border-top:1px solid var(--border);margin:1.25rem 0;padding-top:1rem;display:none">
-          <div style="font-size:11px;font-weight:600;color:var(--gold);margin-bottom:.5rem;font-family:var(--cinzel);letter-spacing:.1em;text-transform:uppercase">Where This Shows</div>
-          <div id="where-shows-list" style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text3)"></div>
-        </div>
-        <div style="display:flex;gap:8px;margin-top:.5rem">
-          <button class="btn btn-primary" onclick="saveCategory()">Save Category</button>
-          <button class="btn btn-ghost btn-sm" onclick="resetForm()" id="cancel-edit-btn" style="display:none">Cancel Edit</button>
-        </div>
-      </div>
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px"><div class="form-label" style="margin:0">Your categories</div><button class="btn btn-ghost btn-sm" onclick="autoLinkByName()" title="Link every unlinked category to the Vault list with the same name">Link all by name</button></div>
       <div class="admin-list" id="admin-list"></div>
     </div>
+  </div>
+</div>
+
+<!-- ADD / EDIT CATEGORY -->
+<div class="overlay" id="cat-overlay">
+  <div class="modal cf" id="cat-form-wrap">
+    <div class="modal-header">
+      <div class="modal-title" id="form-mode-label">Add New Category</div>
+      <button class="modal-close" onclick="closeCatForm()" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="edit-id">
+      <div class="cf-cols">
+        <section class="cf-card">
+          <h3>The Basics</h3>
+          <div class="form-group"><label class="form-label">Category Title</label><input class="form-input" type="text" id="f-title" oninput="vaultTitleTyped()"></div>
+          <div class="cf-two">
+            <div class="form-group"><label class="form-label">Bingo Type</label>
+              <select class="form-input" id="f-bingo-type" onchange="bingoTypeChanged()"><option value="music">Music Bingo</option><option value="classic">Classic Bingo</option><option value="themed">Wildcard Bingo</option></select></div>
+            <div class="form-group"><label class="form-label">Status</label>
+              <select class="form-input" id="f-status"><option value="live">Live</option><option value="coming">Coming Soon</option></select></div>
+            <div class="form-group" id="section-group"><label class="form-label">Section</label>
+              <select class="form-input" id="f-section" onchange="sectionPicked=true"><option value="evergreen">Evergreen</option><option value="themed">Themed</option><option value="holiday">Holiday</option></select></div>
+            <div class="form-group"><label class="form-label">Collapsible Group</label><input class="form-input" type="text" id="f-group" list="group-list" autocomplete="off" title="Categories with the same group name are tucked into one collapsed group on the public page"><datalist id="group-list"></datalist></div>
+          </div>
+          <input type="checkbox" id="f-classic-bingo" style="display:none">
+          <div class="form-hint cf-typehint" id="bingo-type-hint"></div>
+          <div class="form-group"><label class="form-label">Genre Tags (Separate With Commas)</label><input class="form-input" type="text" id="f-genre"></div>
+          <label class="cf-check"><input type="checkbox" id="f-full-catalog"> &#9733; I Have Every Song In My Catalog</label>
+        </section>
+        <div class="cf-side">
+          <section class="cf-card" id="song-source-group">
+            <h3><span id="song-source-label">Song List</span> From The Vault</h3>
+            <select class="form-input" id="f-vault-list" onchange="vaultSelectChanged()" aria-label="Vault List"></select>
+            <div id="song-count-label" class="form-hint"></div>
+            <div id="song-format-wrap" class="form-group" style="margin-top:12px"><label class="form-label">Show Songs As</label>
+              <select class="form-input" id="f-song-format" onchange="vaultSelectChanged()"><option value="show">Song – Movie / Show</option><option value="artist">Song – Artist</option></select></div>
+            <textarea id="f-songs" style="display:none"></textarea>
+          </section>
+          <section class="cf-card" id="classic-opts" style="display:none">
+            <h3>Classic Bingo Options</h3>
+            <div class="cf-two">
+              <div class="form-group"><label class="form-label">Numbers</label><select class="form-input" id="f-classic-range"><option value="75">Standard (1&ndash;75)</option><option value="50">Quick Round (1&ndash;50)</option></select></div>
+              <div class="form-group"><label class="form-label">Winning Pattern</label><select class="form-input" id="f-classic-pattern"><option value="line">Any Line</option><option value="corners">Four Corners</option><option value="x">X</option><option value="frame">Picture Frame</option><option value="blackout">Blackout</option></select></div>
+            </div>
+          </section>
+          <section class="cf-card">
+            <h3>Pictures</h3>
+            <div class="form-group"><label class="form-label">Banner Image Address (1554 × 319)</label><input class="form-input" type="text" id="f-image" oninput="previewBanner()"><img class="banner-preview" id="banner-preview-img" src="" alt="" style="display:none"></div>
+            <div class="form-group"><label class="form-label">Square Image Address (Planner Thumbnail)</label><input class="form-input" type="text" id="f-square-image" oninput="previewSquareImage()"><img class="banner-preview" id="square-preview-img" src="" alt="" style="display:none;width:80px;height:80px;object-fit:cover;"></div>
+          </section>
+        </div>
+      </div>
+      <details class="cf-card cf-more"><summary>Spotify</summary>
+        <div class="cf-two">
+          <div class="form-group"><label class="form-label">Playlist Address</label><input class="form-input" type="text" id="f-spotify"></div>
+          <div class="form-group"><label class="form-label">QR Code Image Address</label><input class="form-input" type="text" id="f-spotify-qr"></div>
+        </div>
+      </details>
+      <details class="cf-card cf-more"><summary>Venue Menu</summary>
+        <label class="cf-check" style="margin-bottom:12px"><input type="checkbox" id="f-vm-show"> Show This Category On The Venue Menu</label>
+        <div class="cf-two">
+          <div class="form-group"><label class="form-label">Description For Venues</label><textarea class="form-input" id="f-vm-description" rows="3" style="resize:vertical"></textarea></div>
+          <div class="form-group"><label class="form-label">Menu Banner Address (Blank Uses The Banner)</label><input class="form-input" type="text" id="f-vm-banner"></div>
+        </div>
+      </details>
+      <div id="where-shows-box" class="cf-card" style="display:none"><h3>Where This Shows</h3><div id="where-shows-list" class="cf-where"></div></div>
+    </div>
     <div class="modal-footer">
-      <div style="flex:1;font-size:11px;color:var(--text3);">Admin access is managed in Belladonna HQ → Accounts now, not a shared password here.</div>
-      <button class="btn btn-ghost" onclick="closeAdmin()">Done</button>
+      <button class="btn btn-ghost" onclick="closeCatForm()" id="cancel-edit-btn">Cancel</button>
+      <button class="btn btn-primary" onclick="saveCategory()">Save Category</button>
     </div>
   </div>
 </div>
@@ -1381,16 +1378,21 @@ function openAdmin() {
     ? 'This account is currently restricted.'
     : (bingoUserProfile && bingoUserProfile.name ? bingoUserProfile.name + ', your' : 'Your') + ' account doesn\'t have Bingo admin access. Ask Belladonna to grant it from the Accounts tab in HQ.';
 }
-function closeAdmin() { document.getElementById('admin-overlay').classList.remove('show'); resetForm(); }
+function closeAdmin() { document.getElementById('admin-overlay').classList.remove('show'); closeCatForm(); }
+function openCatForm() { document.getElementById('cat-overlay').classList.add('show'); document.querySelector('#cat-overlay .modal-body').scrollTop = 0; }
+function closeCatForm() { document.getElementById('cat-overlay').classList.remove('show'); resetForm(); }
+function addCategory() { resetForm(); openCatForm(); }
 function renderAdminList() {
   var list = document.getElementById('admin-list');
   // Only categories that have been through category-unification.html
   // (created there, or matched/merged there) show here — a category that
   // predates the unification project just doesn't show until it's been
   // through that tool. Nothing here touches Firebase.
-  var visible = categories.filter(function(c) { return c.unified === true; });
+  var q = (document.getElementById('admin-search').value || '').toLowerCase().trim(), want = document.getElementById('admin-type').value;
+  var visible = categories.filter(function(c) { return c.unified === true && (!want || bingoTypeOf(c) === want) && (!q || (c.title + ' ' + getGenres(c).join(' ') + ' ' + (c.group || '')).toLowerCase().indexOf(q) !== -1); });
+  if (!visible.length && (q || want)) { list.innerHTML = '<div style="font-size:14px;color:var(--text2)">Nothing matches.</div>'; return; }
   if (!visible.length) {
-    list.innerHTML = '<div style="font-size:13px;color:var(--text3);padding:8px 0;font-style:italic">' + (categories.length ? 'No unified categories yet — run category-unification.html to bring your existing categories in.' : 'No categories yet. Add one above.') + '</div>';
+    list.innerHTML = '<div style="font-size:13px;color:var(--text3);padding:8px 0;font-style:italic">' + (categories.length ? 'No unified categories yet — run category-unification.html to bring your existing categories in.' : 'No categories yet.') + '</div>';
     return;
   }
   var html = '';
@@ -1404,8 +1406,8 @@ function renderAdminList() {
     if (type !== lastType) { lastType = type; html += '<div class="admin-type-head">' + BINGO_TYPES.filter(function(t) { return t[0] === type; })[0][1] + '</div>'; }
     var thumb = c.image ? '<img class="admin-item-thumb" src="' + c.image + '" alt="' + c.title + '" onerror="this.style.background=\'var(--surface3)\'">' : '<div class="admin-item-thumb"></div>';
     var genres = getGenres(c);
-    var meta = (c.group ? 'Section: ' + c.group + ' · ' : '') + (genres.length ? genres.join(', ') : 'No genre') + ' · ' + (c.status === 'coming' ? 'Coming soon' : 'Live') + ' · ' + vaultLinkLabel(c);
-    html += '<div class="admin-item">' + thumb + '<div class="admin-item-info"><div class="admin-item-title">' + c.title + '</div><div class="admin-item-meta">' + meta + '</div></div><div class="admin-item-actions"><button class="btn-accent" onclick="editCategory(\'' + c.id + '\')">Edit</button><button class="btn btn-danger btn-sm" onclick="promptDelete(\'' + c.id + '\',\'' + c.title.replace(/'/g, "\\'") + '\')">✕</button></div></div>';
+    var meta = (c.group ? 'Group: ' + c.group + ' · ' : '') + (genres.length ? genres.join(', ') : 'No genre') + ' · ' + (c.status === 'coming' ? 'Coming soon' : 'Live') + ' · ' + vaultLinkLabel(c);
+    html += '<div class="admin-item">' + thumb + '<div class="admin-item-info"><div class="admin-item-title">' + c.title + '</div><div class="admin-item-meta">' + meta + '</div></div><div class="admin-item-actions"><button class="btn-accent" onclick="editCategory(\'' + c.id + '\')">Edit</button><button class="btn btn-danger btn-sm" onclick="promptDelete(\'' + c.id + '\',\'' + c.title.replace(/'/g, "\\'") + '\')">Delete</button></div></div>';
   });
   list.innerHTML = html;
 }
@@ -1456,7 +1458,6 @@ function resetForm() {
   document.getElementById('banner-preview-img').style.display = 'none';
   document.getElementById('square-preview-img').style.display = 'none';
   document.getElementById('form-mode-label').textContent = 'Add New Category';
-  document.getElementById('cancel-edit-btn').style.display = 'none';
   var wsBox = document.getElementById('where-shows-box'); if (wsBox) wsBox.style.display = 'none';
   document.getElementById('song-count-label').textContent = '';
   document.getElementById('f-song-format').value = 'show';
@@ -1487,10 +1488,9 @@ function editCategory(id) {
   document.getElementById('f-vm-description').value = (c.venueMenu && c.venueMenu.description) || '';
   document.getElementById('f-vm-banner').value = (c.venueMenu && c.venueMenu.bannerUrl) || '';
   document.getElementById('form-mode-label').textContent = 'Editing: ' + c.title;
-  document.getElementById('cancel-edit-btn').style.display = '';
   updateSongCount(); previewBanner(); previewSquareImage();
   renderWhereShows(c);
-  document.getElementById('cat-form-wrap').scrollIntoView({behavior:'smooth', block:'nearest'});
+  openCatForm();
 }
 // Read-only cross-app reference — this doc IS the category everywhere, so
 // this just tells you which other apps are already reading it. Never
@@ -1549,7 +1549,7 @@ function saveCategory() {
   // existing category's unified flag, whatever it is, survives an edit).
   catData.fullCatalog = document.getElementById('f-full-catalog').checked;
   if (!editId) catData.unified = true;
-  var finish = function(){ if (!isClassic && !isThemed) saveSection(title); saveToFirebase(catData); resetForm(); showToast(editId ? 'Updated!' : 'Category added!'); };
+  var finish = function(){ if (!isClassic && !isThemed) saveSection(title); saveToFirebase(catData); closeCatForm(); showToast(editId ? 'Updated!' : 'Category added!'); };
   if (vaultListId === '__new__') {
     createVaultList(title, songs, isThemed).then(function(newId){ catData.vaultListId = newId; if (!songs) catData.songs = ''; finish(); }).catch(function(err){ showToast('Could not create the Vault list: ' + (err && err.message || err)); });
     return;
@@ -2153,6 +2153,9 @@ function showToast(msg) {
 }
 document.addEventListener('keydown', function(e) {
   if (e.key === 'Escape') { closeAdmin(); cancelDelete(); closeAdminSched(); closeLikes(); document.getElementById('host-sched-overlay').classList.remove('show'); }
+});
+document.getElementById('cat-overlay').addEventListener('click', function(e) {
+  if (e.target === document.getElementById('cat-overlay') && !document.getElementById('f-title').value.trim()) closeCatForm();
 });
 document.getElementById('admin-overlay').addEventListener('click', function(e) {
   if (e.target === document.getElementById('admin-overlay')) closeAdmin();
