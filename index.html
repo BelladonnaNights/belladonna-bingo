@@ -335,6 +335,7 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
     <span class="search-icon">♪</span>
     <input type="text" id="search-input" aria-label="Search Playlists" oninput="renderGrid()">
   </div>
+  <button type="button" class="btn btn-primary" id="lc-toggle" onclick="lcToggle()">Card Report</button>
   <div class="filter-pills" id="filter-pills"></div>
 </div>
 <div class="add-row adm-only" hidden><button class="btn btn-primary" onclick="addCategory()">+ Add Category</button></div>
@@ -1286,7 +1287,7 @@ function renderGrid() {
     var arrowHTML = isLive ? '<div class="cat-arrow">→</div>' : '';
     var href = isLive ? appUrl : '#';
     var pencil = adminUnlocked ? '<button type="button" class="cat-pencil" data-edit="' + esc(c.id) + '" title="Edit Category" aria-label="Edit ' + esc(c.title) + '">&#9998;</button>' : '';
-    return '<a class="cat-card' + (!isLive ? ' coming-soon' : '') + (pencil ? ' can-edit' : '') + '" href="' + href + '" target="_self">' + pencil + imgHTML + (TEXT_BANNERS ? '' : '<div class="cat-body"><div class="cat-title">' + c.title + (c.fullCatalog ? ' <span class="cat-star" title="Every song is in my catalog">&#9733;</span>' : '') + '</div><div class="cat-meta">' + scheduledHTML + genreHTML + comingHTML + '</div></div>') + arrowHTML + '</a>';
+    return lcWrap(c, '<a class="cat-card' + (!isLive ? ' coming-soon' : '') + (pencil ? ' can-edit' : '') + '" href="' + href + '" target="_self">' + pencil + imgHTML + (TEXT_BANNERS ? '' : '<div class="cat-body"><div class="cat-title">' + c.title + (c.fullCatalog ? ' <span class="cat-star" title="Every song is in my catalog">&#9733;</span>' : '') + '</div><div class="cat-meta">' + scheduledHTML + genreHTML + comingHTML + '</div></div>') + arrowHTML + '</a>');
   };
   // Music, Wildcard and Classic Bingo each get their own section.
   // Inside each, categories with a "collapsible section" name are tucked into one closed section each (open automatically while searching, or when one is on tonight's schedule)
@@ -2128,6 +2129,93 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{f
 .bn-fit-scroll{display:block!important;max-width:100%!important;overflow-x:auto!important}
 }
 </style>
+<style>
+.lc-wrap{display:flex;flex-direction:column;gap:6px;min-width:0}
+.lc-wrap>.cat-card{flex:1}
+.lc-pick{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.lc-pick label{display:flex;gap:7px;align-items:center;border:1px solid var(--gold-border2);border-radius:999px;padding:6px 16px;color:var(--gold);font-size:13px;cursor:pointer}
+.lc-pick input{width:17px;height:17px;accent-color:#c9a84c;margin:0}
+.lc-pick label.on{background:var(--gold-dim)}
+.lc-note{font-size:12px;color:var(--gold);opacity:.85}
+#lc-bar{position:fixed;left:0;right:0;bottom:0;z-index:40;display:none;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;padding:12px;background:#0a0a0a;border-top:1px solid var(--gold-border2)}
+#lc-bar.on{display:flex}
+#lc-bar select{background:#141414;color:#f0e9da;border:1px solid var(--gold-border2);border-radius:8px;padding:9px 12px;font-size:16px;min-width:200px;max-width:100%}
+#lc-bar span{color:var(--gold);font-size:12px;letter-spacing:.1em;text-transform:uppercase}
+body.lc-on{padding-bottom:110px}
+body.lc-on .toast{bottom:120px}
+</style>
+<div id="lc-bar"><span>Venue</span><select id="lc-venue" aria-label="Venue"></select><button type="button" class="btn btn-primary" id="lc-submit">Submit</button><span id="lc-msg" role="status"></span></div>
+<script id="card-report-js">
+/* ── Card Report: the signed-in host marks categories Low or Out. Goes to HQ's Bingo Cards tab and print run. ── */
+var lcOn=false,lcPicks={},lcSent={},lcOpen={},lcTouched=false,lcRef=null,lcBusy=false;
+function lcName(){return (bingoUserProfile&&bingoUserProfile.name)||'';}
+function lcKey(catId){return document.getElementById('lc-venue').value+'__'+catId;}
+function lcPickHTML(c){
+  if(c.status==='coming')return '';
+  var k=lcKey(c.id),have=lcOpen[k],sent=lcSent[k],pick=lcPicks[c.id];
+  var levels=(have&&have.level==='Out')?[]:have?['Out']:['Low','Out'];
+  var note=sent?'Sent to Thorne: Print run':have?'Already reported '+(have.level==='Out'?'out':'low'):'';
+  return '<div class="lc-pick">'+levels.map(function(l){return '<label class="'+(pick===l?'on':'')+'"><input type="checkbox" data-lc="'+esc(c.id)+'" data-level="'+l+'"'+(pick===l?' checked':'')+'>'+l+'</label>';}).join('')+(note?'<span class="lc-note">'+note+'</span>':'')+'</div>';
+}
+function lcWrap(c,html){return lcOn?'<div class="lc-wrap">'+html+lcPickHTML(c)+'</div>':html;}
+function lcCount(){var n=Object.keys(lcPicks).length;var b=document.getElementById('lc-submit');b.textContent=lcBusy?'Sending\u2026':'Submit'+(n?' ('+n+')':'');b.disabled=lcBusy;}
+function lcVenueList(){
+  var sel=document.getElementById('lc-venue'),cur=sel.value,seen={};
+  sel.innerHTML='';sel.add(new Option('Choose venue\u2026',''));
+  venues.forEach(function(v){var t=bingoVenueToken(v.name);if(t&&!seen[t]){seen[t]=1;sel.add(new Option(v.name,t));}});
+  if(seen[cur])sel.value=cur;
+}
+/* tonight's venue: where they signed in, otherwise where they are scheduled */
+function lcAuto(){
+  var me=lcName().trim().toLowerCase(),sel=document.getElementById('lc-venue');if(!me)return;
+  var mine=function(n){n=String(n||'').trim().toLowerCase();return !!n&&(n===me||n===me.split(' ')[0]||n.split(' ')[0]===me);};
+  var use=function(name){var t=bingoVenueToken(name);if(!lcTouched&&t&&[].some.call(sel.options,function(o){return o.value===t;})){sel.value=t;renderGrid();return true;}return false;};
+  var sched=function(){var e=scheduleEntries.filter(function(x){return x.date===bingoNightKey()&&!x.cancelled&&mine(x.host);})[0];var v=e&&venues.filter(function(x){return x.id===e.venueId;})[0];if(v)use(v.name);};
+  bingoDbFs.collection('shifts').where('date','==',bingoNightKey()).get().then(function(sn){
+    var L=sn.docs.map(function(d){return d.data();}).filter(function(d){return !d.cancelled&&mine(d.hostName);});
+    var s=L.filter(function(d){return d.status==='ON';})[0]||L[0];
+    if(!s||!use(s.venue))sched();
+  }).catch(sched);
+}
+function lcToggle(){
+  lcOn=!lcOn;
+  document.getElementById('lc-bar').classList.toggle('on',lcOn);
+  document.body.classList.toggle('lc-on',lcOn);
+  document.getElementById('lc-toggle').textContent=lcOn?'Close Card Report':'Card Report';
+  document.getElementById('lc-msg').textContent='';
+  if(lcOn){
+    lcTouched=false;lcVenueList();lcAuto();lcCount();
+    if(!lcRef&&db){lcRef=db.ref('bingo/sessions/_cardRequests');lcRef.on('value',function(s){lcOpen=s.val()||{};if(lcOn)renderGrid();},function(){});}
+  }
+  renderGrid();
+}
+function lcSendOne(rec){
+  return new Promise(function(res,rej){
+    db.ref('bingo/sessions/_cardRequests/'+rec.venueKey+'__'+rec.catId).transaction(function(old){
+      if(old&&!(rec.level==='Out'&&old.level!=='Out'))return;
+      return old?Object.assign({},old,{level:rec.level,imported:false}):Object.assign({imported:false},rec);
+    },function(e){if(e)rej(e);else res();},false);
+  });
+}
+document.getElementById('lc-venue').addEventListener('change',function(){lcTouched=true;renderGrid();});
+document.getElementById('lc-submit').addEventListener('click',async function(){
+  var sel=document.getElementById('lc-venue'),tok=sel.value,msg=document.getElementById('lc-msg');
+  if(!tok){msg.textContent='Choose your venue';return;}
+  var ids=Object.keys(lcPicks);if(!ids.length){msg.textContent='Check Low or Out first';return;}
+  var venue=sel.options[sel.selectedIndex].text,failed=0;lcBusy=true;lcCount();
+  for(var i=0;i<ids.length;i++){
+    var c=categories.filter(function(x){return x.id===ids[i];})[0];if(!c)continue;
+    try{await lcSendOne({venue:venue,venueKey:tok,catId:c.id,cat:c.title,level:lcPicks[c.id],host:lcName(),at:Date.now()});lcSent[tok+'__'+c.id]=1;delete lcPicks[c.id];}
+    catch(e){failed++;}
+  }
+  lcBusy=false;lcCount();msg.textContent=failed?failed+' did not send. Please try again.':'Sent to Thorne: Print run';renderGrid();
+});
+document.getElementById('cat-grid').addEventListener('change',function(e){
+  var t=e.target;if(!t.dataset||!t.dataset.lc)return;
+  if(t.checked)lcPicks[t.dataset.lc]=t.dataset.level;else delete lcPicks[t.dataset.lc];
+  document.getElementById('lc-msg').textContent='';lcCount();renderGrid();
+});
+</script>
 <script id="bn-fit-js">
 /* Empty boxes (no sample text), slash-only empty dates, and phone-width fitting. */
 (function(){
