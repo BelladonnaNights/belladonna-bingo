@@ -221,28 +221,7 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
 #checkin-drop .ci-x{position:absolute;top:6px;right:8px;background:none;border:0;color:#1a1405;font-size:1.2rem;line-height:1;cursor:pointer;padding:4px 8px}
 #checkin-drop .ci-y{background:#1a1405;color:#f5df90;border:0;border-radius:8px;padding:7px 22px;font-weight:700;cursor:pointer;font-family:inherit}
 
-/* ── Admin: full screen, and a wide two-column category pop-up ── */
-.modal.adm{width:100%;height:100%;max-height:100%;border:0;border-radius:0}
-.adm-head{border-bottom:1px solid var(--gold-border);padding:14px 24px;flex-shrink:0}
-.adm-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.adm-row:first-child{justify-content:space-between;margin-bottom:12px}
-.adm-title{font-family:var(--cinzel);font-size:20px;letter-spacing:.1em;text-transform:uppercase;color:var(--gold2)}
-.adm-find{display:flex;align-items:center;gap:8px;font-family:var(--cinzel);font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--text2)}
-.adm .adm-search{width:260px}
-.adm .adm-filter{width:auto}
-.adm-gap{flex:1}
-.adm .modal-body{padding:20px 24px}
-.adm-logo{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;border:1px solid var(--border);border-radius:var(--radius-lg);padding:14px;margin-bottom:18px}
-.adm-logo[hidden]{display:none}
-.adm .admin-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
-.adm .admin-type-head{grid-column:1/-1;margin:10px 0 0;font-size:14px}
-.adm .admin-item{flex-direction:column;align-items:stretch;gap:0;padding:0;overflow:hidden}
-.adm .admin-item-thumb{width:100%;border-radius:0}
-.adm .admin-item-info{padding:10px 12px 4px}
-.adm .admin-item-title{font-size:14px;white-space:normal}
-.adm .admin-item-meta{font-size:12px;white-space:normal;color:var(--text2)}
-.adm .admin-item-actions{padding:8px 12px 12px;justify-content:space-between}
-.adm .admin-item-actions .btn-accent{flex:1}
+/* ── The wide two-column category pop-up ── */
 .modal.cf{width:min(1120px,96vw);max-height:94vh}
 .cf .modal-body{padding:18px}
 .cf-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
@@ -266,12 +245,6 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
 @media(max-width:760px){
   .cf-cols,.cf-two{grid-template-columns:minmax(0,1fr)}
   .modal.cf{width:100%;height:100%;max-height:100%;border-radius:0}
-  .adm-head,.adm .modal-body{padding:12px}
-  .adm-find{flex:1 1 100%}
-  .adm .adm-search{flex:1;width:auto;min-width:0}
-  .adm .adm-filter{flex:1 1 100%}
-  .adm-tools>.btn-primary{width:100%}
-  .adm-gap{display:none}
 }
 
 /* ── Top bar: one tidy row ── */
@@ -294,13 +267,12 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
   .nav-right>.nav-btn,.nav-right>.nav-acct{flex:1 1 40%}
   .nav-acct>summary{width:100%}
 }
-/* Admin list: one searchable column, no banner pictures */
-.adm .admin-list{display:flex;flex-direction:column;gap:6px}
-.adm .admin-item{flex-direction:row;align-items:center;gap:12px;padding:10px 14px}
-.adm .admin-item-info{padding:0}
-.adm .admin-item-actions{padding:0}
-.adm .admin-item-actions .btn-accent{flex:0 0 auto;padding:7px 22px}
-.adm .admin-type-head{margin:14px 0 2px}
+.cat-pencil{position:absolute;top:8px;right:8px;z-index:3;width:38px;height:38px;border-radius:50%;background:rgba(10,10,10,.88);border:1px solid var(--gold-border2);color:var(--gold2);font-size:18px;cursor:pointer}
+.cat-pencil:hover{background:var(--gold);color:#000}
+.cat-card.coming-soon .cat-pencil{pointer-events:auto}
+.cat-card.can-edit .cat-arrow{display:none}
+.add-row{max-width:1100px;margin:0 auto;padding:0 2rem 10px}
+.add-row[hidden],.nav-menu [hidden],#cf-delete[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -314,12 +286,14 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
     <select id="bingo-location-select" onchange="setBingoLocation(this.value)" class="nav-loc" aria-label="Location" style="display:none"></select>
     <button class="nav-btn" onclick="openScheduleBtn()">Schedule</button>
     <button class="nav-btn" id="likes-nav-btn" onclick="openLikes()" style="display:none">&#9829; Venue Likes</button>
-    <button class="nav-btn" onclick="openAdmin()">Admin</button>
     <details class="nav-acct" id="nav-acct">
       <summary class="nav-btn">Account &#9662;</summary>
       <div class="nav-menu">
         <span class="nav-user-label" id="bingo-user-label"></span>
         <a href="https://belladonnanights.github.io/belladonna-gateway/accounts.html?view=account">My Account</a>
+        <button type="button" class="adm-only" hidden onclick="openLogo()">Site Logo</button>
+        <button type="button" class="adm-only banner-toggle-btn" hidden onclick="openBannerMenu(this,event)">Banners: Images</button>
+        <button type="button" class="adm-only" hidden onclick="autoLinkByName()">Link All By Name</button>
         <button type="button" onclick="bingoGatewaySignOut()">Sign Out</button>
       </div>
     </details>
@@ -334,9 +308,9 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
 <div class="hero">
   <div class="hero-logo-wrap">
     <img class="hero-logo-img" id="hero-logo-img" src="" alt="Belladonna Entertainment" onerror="this.style.display='none'">
-    <div class="hero-logo-placeholder" id="hero-logo-placeholder" onclick="openAdmin()" title="Add logo in Admin">
+    <div class="hero-logo-placeholder" id="hero-logo-placeholder" onclick="openLogo()" title="Add A Logo">
       <span style="font-size:22px;color:var(--text3)">+</span>
-      <span>Add logo<br>in Admin</span>
+      <span>Add<br>Logo</span>
     </div>
   </div>
   <div class="hero-text">
@@ -357,10 +331,11 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
 <div class="toolbar">
   <div class="search-box">
     <span class="search-icon">♪</span>
-    <input type="text" id="search-input" placeholder="Search playlists…" oninput="renderGrid()">
+    <input type="text" id="search-input" aria-label="Search Playlists" oninput="renderGrid()">
   </div>
   <div class="filter-pills" id="filter-pills"></div>
 </div>
+<div class="add-row adm-only" hidden><button class="btn btn-primary" onclick="addCategory()">+ Add Category</button></div>
 <div class="cat-count" id="cat-count"></div>
 <div class="grid" id="cat-grid"></div>
 
@@ -382,40 +357,15 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
   <div class="footer-copy">© 2026 Belladonna Entertainment LLC — All Rights Reserved</div>
 </footer>
 
-<!-- ADMIN OVERLAY -->
-<div class="overlay" id="admin-overlay">
-  <div id="pw-screen" class="password-box">
-    <h2>ADMIN</h2>
-    <p id="pw-screen-msg">Checking your Belladonna Gateway access…</p>
-    <button class="btn btn-ghost btn-sm" onclick="closeAdmin()" style="margin-top:12px;width:100%">Cancel</button>
-  </div>
-  <div class="modal adm" id="admin-panel" style="display:none">
-    <div class="adm-head">
-      <div class="adm-row">
-        <div class="adm-title">Manage Categories</div>
-        <button class="modal-close" onclick="closeAdmin()" aria-label="Close">✕</button>
-      </div>
-      <div class="adm-row adm-tools">
-        <button class="btn btn-primary" onclick="addCategory()">+ Add Category</button>
-        <label class="adm-find">Search <input class="form-input adm-search" type="search" id="admin-search" oninput="renderAdminList()"></label>
-        <select class="form-input adm-filter" id="admin-type" aria-label="Show" onchange="renderAdminList()">
-          <option value="">All Types</option><option value="classic">Classic Bingo</option><option value="music">Music Bingo</option><option value="themed">Wildcard Bingo</option>
-        </select>
-        <span class="adm-gap"></span>
-        <button class="btn btn-ghost btn-sm" onclick="autoLinkByName()" title="Link every unlinked category to the Vault list with the same name">Link All By Name</button>
-        <button class="btn btn-ghost btn-sm banner-toggle-btn" onclick="openBannerMenu(this,event)">Banners: Images</button>
-        <button class="btn btn-ghost btn-sm" onclick="var l=document.getElementById('adm-logo');l.hidden=!l.hidden">Site Logo</button>
-        <button class="btn btn-ghost btn-sm" onclick="bingoGatewaySignOut()">Sign Out</button>
-      </div>
-    </div>
+<!-- SITE LOGO -->
+<div class="overlay" id="logo-overlay">
+  <div class="modal" style="max-width:520px">
+    <div class="modal-header"><div class="modal-title">Site Logo</div><button class="modal-close" onclick="closeLogo()" aria-label="Close">✕</button></div>
     <div class="modal-body">
-      <div class="adm-logo" id="adm-logo" hidden>
-        <img class="logo-preview" id="logo-preview-img" src="" alt="">
-        <div style="flex:1;min-width:200px"><label class="form-label">Site Logo Address</label><input class="form-input" type="text" id="logo-url-input" oninput="previewLogo()"></div>
-        <button class="btn btn-primary btn-sm" onclick="saveLogo()">Save Logo</button>
-      </div>
-      <div class="admin-list" id="admin-list"></div>
+      <img class="logo-preview" id="logo-preview-img" src="" alt="">
+      <label class="form-label">Site Logo Address</label><input class="form-input" type="text" id="logo-url-input" oninput="previewLogo()">
     </div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeLogo()">Cancel</button><button class="btn btn-primary" onclick="saveLogo();closeLogo()">Save Logo</button></div>
   </div>
 </div>
 
@@ -485,6 +435,7 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
       <div id="where-shows-box" class="cf-card" style="display:none"><h3>Where This Shows</h3><div id="where-shows-list" class="cf-where"></div></div>
     </div>
     <div class="modal-footer">
+      <button class="btn btn-danger" id="cf-delete" onclick="promptDelete(document.getElementById('edit-id').value, document.getElementById('f-title').value)" style="margin-right:auto" hidden>Delete</button>
       <button class="btn btn-ghost" onclick="closeCatForm()" id="cancel-edit-btn">Cancel</button>
       <button class="btn btn-primary" onclick="saveCategory()">Save Category</button>
     </div>
@@ -804,7 +755,7 @@ function initFirebase() {
           if (label) label.textContent = bingoUserProfile.name || user.email || 'account';
           loadBingoLocations();
           loadShiftsCancelledBingo();
-          if (new URLSearchParams(location.search).get('openadmin') === '1') setTimeout(openAdmin, 300);
+          showAdminTools();
         }).catch(function(){
           document.body.innerHTML = '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;color:#b0505a;font-family:sans-serif;padding:2rem;text-align:center;">Could not verify your account. Please refresh and try again.</div>';
         });
@@ -860,7 +811,6 @@ function startBingoDataListeners(){
         categories = Object.entries(data).map(function(e) { return Object.assign({id: e[0]}, e[1]); });
         categories.sort(function(a,b) { if (a.classicBingo && !b.classicBingo) return -1; if (!a.classicBingo && b.classicBingo) return 1; return (a.order||0)-(b.order||0); });
         renderGrid(); buildFilterPills(); refreshGroupList();
-        if (adminUnlocked) renderAdminList();
         reconcileLinkedCategories();
       });
       db.ref('bingo/landing/venues').on('value', function(snap) {
@@ -1044,7 +994,6 @@ function setVaultLists(arr, from) {
   vaultListsFrom = from;
   var cur = document.getElementById('f-vault-list');
   if (cur) populateVaultSelect(cur.value);
-  if (adminUnlocked) renderAdminList();
   reconcileLinkedCategories();
 }
 function startVaultListListener() {
@@ -1319,7 +1268,7 @@ function renderGrid() {
   var allMusic = filtered.every(function(c) { return bingoTypeOf(c) === 'music'; });
   countEl.textContent = filtered.length === 0 ? '' : filtered.length + ' ' + (allMusic ? 'playlist' : 'game') + (filtered.length === 1 ? '' : 's');
   if (!filtered.length) {
-    grid.innerHTML = '<div class="empty"><span class="empty-icon">♪</span><div class="empty-text">' + (categories.length === 0 ? 'No playlists yet — open Admin to add your first one.' : 'No playlists match your search.') + '</div></div>';
+    grid.innerHTML = '<div class="empty"><span class="empty-icon">♪</span><div class="empty-text">' + (categories.length === 0 ? 'No playlists yet.' : 'No playlists match your search.') + '</div></div>';
     return;
   }
   var card = function(c) {
@@ -1334,7 +1283,8 @@ function renderGrid() {
     var comingHTML = !isLive ? '<span class="cat-coming">Coming soon</span>' : '';
     var arrowHTML = isLive ? '<div class="cat-arrow">→</div>' : '';
     var href = isLive ? appUrl : '#';
-    return '<a class="cat-card' + (!isLive ? ' coming-soon' : '') + '" href="' + href + '" target="_self">' + imgHTML + (TEXT_BANNERS ? '' : '<div class="cat-body"><div class="cat-title">' + c.title + (c.fullCatalog ? ' <span class="cat-star" title="Every song is in my catalog">&#9733;</span>' : '') + '</div><div class="cat-meta">' + scheduledHTML + genreHTML + comingHTML + '</div></div>') + arrowHTML + '</a>';
+    var pencil = adminUnlocked ? '<button type="button" class="cat-pencil" data-edit="' + esc(c.id) + '" title="Edit Category" aria-label="Edit ' + esc(c.title) + '">&#9998;</button>' : '';
+    return '<a class="cat-card' + (!isLive ? ' coming-soon' : '') + (pencil ? ' can-edit' : '') + '" href="' + href + '" target="_self">' + pencil + imgHTML + (TEXT_BANNERS ? '' : '<div class="cat-body"><div class="cat-title">' + c.title + (c.fullCatalog ? ' <span class="cat-star" title="Every song is in my catalog">&#9733;</span>' : '') + '</div><div class="cat-meta">' + scheduledHTML + genreHTML + comingHTML + '</div></div>') + arrowHTML + '</a>';
   };
   // Music, Wildcard and Classic Bingo each get their own section.
   // Inside each, categories with a "collapsible section" name are tucked into one closed section each (open automatically while searching, or when one is on tonight's schedule)
@@ -1381,67 +1331,16 @@ function buildFilterPills() {
 function setFilter(val) { activeFilter = val; buildFilterPills(); renderGrid(); }
 
 // ── ADMIN ─────────────────────────────────────────────────────────────────────
-function openAdmin() {
-  document.getElementById('admin-overlay').classList.add('show');
-  // Sign-in can still be loading: wait for the account before judging its access.
-  if (!adminUnlocked && !bingoUserProfile) {
-    document.getElementById('pw-screen').style.display = '';
-    document.getElementById('admin-panel').style.display = 'none';
-    document.getElementById('pw-screen-msg').textContent = 'Checking your Belladonna Gateway access…';
-    setTimeout(function(){ if (document.getElementById('admin-overlay').classList.contains('show')) openAdmin(); }, 400);
-    return;
-  }
-  // The whole app already required signing in to load at all, so by the time
-  // anyone can click this button they're a known, verified account — no
-  // further redirect or re-sign-in, just a direct check of that account's
-  // own Bingo admin flag.
-  var isBingoAdmin = !!(bingoUserProfile && bingoUserProfile.adminAccess && bingoUserProfile.adminAccess.bingo);
-  var isBanned = !!(bingoUserProfile && bingoUserProfile.status === 'banned');
-  if (adminUnlocked || isBingoAdmin) {
-    adminUnlocked = true;
-    document.getElementById('pw-screen').style.display = 'none';
-    document.getElementById('admin-panel').style.display = '';
-    renderAdminList();
-    return;
-  }
-  document.getElementById('pw-screen').style.display = '';
-  document.getElementById('admin-panel').style.display = 'none';
-  document.getElementById('pw-screen-msg').textContent = isBanned
-    ? 'This account is currently restricted.'
-    : (bingoUserProfile && bingoUserProfile.name ? bingoUserProfile.name + ', your' : 'Your') + ' account doesn\'t have Bingo admin access. Ask Belladonna to grant it from the Accounts tab in HQ.';
+function showAdminTools() {
+  adminUnlocked = !!(bingoUserProfile && bingoUserProfile.adminAccess && bingoUserProfile.adminAccess.bingo);
+  document.querySelectorAll('.adm-only').forEach(function(e) { e.hidden = !adminUnlocked; });
+  syncBannerToggle(); renderGrid();
 }
-function closeAdmin() { document.getElementById('admin-overlay').classList.remove('show'); closeCatForm(); }
-function openCatForm() { document.getElementById('cat-overlay').classList.add('show'); document.querySelector('#cat-overlay .modal-body').scrollTop = 0; }
+function openLogo() { if (adminUnlocked) document.getElementById('logo-overlay').classList.add('show'); }
+function closeLogo() { document.getElementById('logo-overlay').classList.remove('show'); }
+function openCatForm() { document.getElementById('cf-delete').hidden = !document.getElementById('edit-id').value; document.getElementById('cat-overlay').classList.add('show'); document.querySelector('#cat-overlay .modal-body').scrollTop = 0; }
 function closeCatForm() { document.getElementById('cat-overlay').classList.remove('show'); resetForm(); }
 function addCategory() { resetForm(); openCatForm(); }
-function renderAdminList() {
-  var list = document.getElementById('admin-list');
-  // Only categories that have been through category-unification.html
-  // (created there, or matched/merged there) show here — a category that
-  // predates the unification project just doesn't show until it's been
-  // through that tool. Nothing here touches Firebase.
-  var q = (document.getElementById('admin-search').value || '').toLowerCase().trim(), want = document.getElementById('admin-type').value;
-  var visible = categories.filter(function(c) { return c.unified === true && (!want || bingoTypeOf(c) === want) && (!q || (c.title + ' ' + getGenres(c).join(' ') + ' ' + (c.group || '')).toLowerCase().indexOf(q) !== -1); });
-  if (!visible.length && (q || want)) { list.innerHTML = '<div style="font-size:14px;color:var(--text2)">Nothing matches.</div>'; return; }
-  if (!visible.length) {
-    list.innerHTML = '<div style="font-size:13px;color:var(--text3);padding:8px 0;font-style:italic">' + (categories.length ? 'No unified categories yet — run category-unification.html to bring your existing categories in.' : 'No categories yet.') + '</div>';
-    return;
-  }
-  var html = '';
-  visible = visible.slice().sort(function(a, b) {
-    var order = function(c) { return ['classic', 'music', 'themed'].indexOf(bingoTypeOf(c)); };
-    return order(a) - order(b);
-  });
-  var lastType = '';
-  visible.forEach(function(c) {
-    var type = bingoTypeOf(c);
-    if (type !== lastType) { lastType = type; html += '<div class="admin-type-head">' + BINGO_TYPES.filter(function(t) { return t[0] === type; })[0][1] + '</div>'; }
-    var genres = getGenres(c);
-    var meta = (c.group ? 'Group: ' + c.group + ' · ' : '') + (genres.length ? genres.join(', ') : 'No genre') + ' · ' + (c.status === 'coming' ? 'Coming soon' : 'Live') + ' · ' + vaultLinkLabel(c);
-    html += '<div class="admin-item"><div class="admin-item-info"><div class="admin-item-title">' + c.title + '</div><div class="admin-item-meta">' + meta + '</div></div><div class="admin-item-actions"><button class="btn-accent" onclick="editCategory(\'' + c.id + '\')">Edit</button><button class="btn btn-danger btn-sm" onclick="promptDelete(\'' + c.id + '\',\'' + c.title.replace(/'/g, "\\'") + '\')">Delete</button></div></div>';
-  });
-  list.innerHTML = html;
-}
 
 function updateSongCount() { vaultSelectChanged(); }
 // Evergreen / Themed / Holiday: one record shared with HQ → Bingo Cards and the Vault, keyed by category name.
@@ -1608,6 +1507,7 @@ function cancelDelete() { deleteTargetId = null; document.getElementById('delete
 function confirmDelete() {
   if (!deleteTargetId) return;
   deleteFromFirebase(deleteTargetId); deleteTargetId = null;
+  closeCatForm();
   document.getElementById('delete-confirm-overlay').classList.remove('show');
   showToast('Removed');
 }
@@ -2183,15 +2083,17 @@ function showToast(msg) {
   setTimeout(function(){t.classList.remove('show');}, 2200);
 }
 document.addEventListener('keydown', function(e) {
-  if (e.key === 'Escape') { closeAdmin(); cancelDelete(); closeAdminSched(); closeLikes(); document.getElementById('host-sched-overlay').classList.remove('show'); }
+  if (e.key === 'Escape') { closeCatForm(); closeLogo(); cancelDelete(); closeAdminSched(); closeLikes(); document.getElementById('host-sched-overlay').classList.remove('show'); }
 });
 document.addEventListener('click', function(e) { var m = document.getElementById('nav-acct'); if (m && m.open && !m.contains(e.target)) m.open = false; });
+document.getElementById('cat-grid').addEventListener('click', function(e) {
+  var b = e.target.closest('[data-edit]'); if (!b) return;
+  e.preventDefault(); e.stopPropagation(); editCategory(b.getAttribute('data-edit'));
+});
 document.getElementById('cat-overlay').addEventListener('click', function(e) {
   if (e.target === document.getElementById('cat-overlay') && !document.getElementById('f-title').value.trim()) closeCatForm();
 });
-document.getElementById('admin-overlay').addEventListener('click', function(e) {
-  if (e.target === document.getElementById('admin-overlay')) closeAdmin();
-});
+
 
 initFirebase();
 </script>
@@ -2223,6 +2125,12 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{f
 .bn-fit-text{white-space:normal!important;overflow-wrap:anywhere!important}
 .bn-fit-scroll{display:block!important;max-width:100%!important;overflow-x:auto!important}
 }
+.cat-pencil{position:absolute;top:8px;right:8px;z-index:3;width:38px;height:38px;border-radius:50%;background:rgba(10,10,10,.88);border:1px solid var(--gold-border2);color:var(--gold2);font-size:18px;cursor:pointer}
+.cat-pencil:hover{background:var(--gold);color:#000}
+.cat-card.coming-soon .cat-pencil{pointer-events:auto}
+.cat-card.can-edit .cat-arrow{display:none}
+.add-row{max-width:1100px;margin:0 auto;padding:0 2rem 10px}
+.add-row[hidden],.nav-menu [hidden],#cf-delete[hidden]{display:none}
 </style>
 <script id="bn-fit-js">
 /* Empty boxes (no sample text), slash-only empty dates, and phone-width fitting. */
