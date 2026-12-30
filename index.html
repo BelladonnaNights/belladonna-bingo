@@ -297,6 +297,7 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
         <button type="button" class="adm-only" hidden onclick="openLogo()">Site Logo</button>
         <button type="button" class="adm-only banner-toggle-btn" hidden onclick="openBannerMenu(this,event)">Banners: Images</button>
         <button type="button" class="adm-only" hidden onclick="autoLinkByName()">Link All By Name</button>
+        <button type="button" class="adm-only" hidden onclick="openDownload()">Download Categories</button>
         <button type="button" onclick="bingoGatewaySignOut()">Sign Out</button>
       </div>
     </details>
@@ -371,6 +372,17 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
       <label class="form-label">Site Logo Address</label><input class="form-input" type="text" id="logo-url-input" oninput="previewLogo()">
     </div>
     <div class="modal-footer"><button class="btn btn-ghost" onclick="closeLogo()">Cancel</button><button class="btn btn-primary" onclick="saveLogo();closeLogo()">Save Logo</button></div>
+  </div>
+</div>
+
+<!-- DOWNLOAD CATEGORIES -->
+<div class="overlay" id="dl-overlay">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-header"><div class="modal-title">Download Categories</div><button class="modal-close" onclick="closeDownload()" aria-label="Close">✕</button></div>
+    <div class="modal-body">
+      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px"><input type="checkbox" id="dl-desc" style="width:18px;height:18px;accent-color:var(--gold)"> Include Descriptions</label>
+    </div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeDownload()">Cancel</button><button class="btn btn-primary" onclick="downloadCategories()">Download</button></div>
   </div>
 </div>
 
@@ -1343,6 +1355,27 @@ function labelFilterToggle() {
 function toggleFilters() { var p = document.getElementById('filter-pills'); p.hidden = !p.hidden; labelFilterToggle(); }
 
 // ── ADMIN ─────────────────────────────────────────────────────────────────────
+function openDownload() { if (!adminUnlocked) return; var m = document.getElementById('nav-acct'); if (m) m.open = false; document.getElementById('dl-overlay').classList.add('show'); }
+function closeDownload() { document.getElementById('dl-overlay').classList.remove('show'); }
+// every category in the library, as a CSV, in the same order as the three sections on the page
+function downloadCategories() {
+  if (!adminUnlocked) return;
+  var desc = document.getElementById('dl-desc').checked;
+  var cell = function(v) { v = String(v == null ? '' : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
+  var rows = [['Category', 'Bingo Type'].concat(desc ? ['Description'] : [])];
+  BINGO_TYPES.forEach(function(type) {
+    categories.filter(function(c) { return c.unified === true && bingoTypeOf(c) === type[0]; })
+      .sort(function(a, b) { return String(a.title).localeCompare(String(b.title)); })
+      .forEach(function(c) { rows.push([c.title, type[1]].concat(desc ? [catDesc(c)] : [])); });
+  });
+  if (rows.length === 1) { showToast('Categories are still loading'); return; }
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(function(r) { return r.map(cell).join(','); }).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'Bingo Categories' + (desc ? ' With Descriptions' : '') + '.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function() { URL.revokeObjectURL(a.href); }, 2000);
+  closeDownload();
+}
 function showAdminTools() {
   adminUnlocked = !!(bingoUserProfile && bingoUserProfile.adminAccess && bingoUserProfile.adminAccess.bingo);
   document.querySelectorAll('.adm-only').forEach(function(e) { e.hidden = !adminUnlocked; });
