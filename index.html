@@ -398,6 +398,7 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
           <div class="form-hint cf-typehint" id="bingo-type-hint"></div>
           <div class="form-group"><label class="form-label">Genre Tags (Separate With Commas)</label><input class="form-input" type="text" id="f-genre"></div>
           <label class="cf-check"><input type="checkbox" id="f-full-catalog"> &#9733; I Have Every Song In My Catalog</label>
+          <div class="form-group" style="margin-top:12px"><label class="form-label">Description</label><textarea class="form-input" id="f-vm-description" rows="4" style="resize:vertical;width:100%"></textarea></div>
         </section>
         <div class="cf-side">
           <section class="cf-card" id="song-source-group">
@@ -431,7 +432,6 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
       <details class="cf-card cf-more"><summary>Venue Menu</summary>
         <label class="cf-check" style="margin-bottom:12px"><input type="checkbox" id="f-vm-show"> Show This Category On The Venue Menu</label>
         <div class="cf-two">
-          <div class="form-group"><label class="form-label">Description For Venues</label><textarea class="form-input" id="f-vm-description" rows="3" style="resize:vertical"></textarea></div>
           <div class="form-group"><label class="form-label">Menu Banner Address (Blank Uses The Banner)</label><input class="form-input" type="text" id="f-vm-banner"></div>
         </div>
       </details>
@@ -1255,7 +1255,7 @@ function renderGrid() {
   var filtered = categories.filter(function(c) {
     if (c.unified !== true) return false; // only categories that have been through category-unification.html show publicly
     var genres = getGenres(c);
-    var ms = !q || c.title.toLowerCase().includes(q) || genres.join(' ').toLowerCase().includes(q);
+    var ms = !q || c.title.toLowerCase().includes(q) || genres.join(' ').toLowerCase().includes(q) || catDesc(c).toLowerCase().includes(q);
     var mf = activeFilter === 'all' || genres.map(function(g){return g.toLowerCase();}).indexOf(activeFilter.toLowerCase()) !== -1;
     return ms && mf;
   });
@@ -1418,7 +1418,7 @@ function editCategory(id) {
   document.getElementById('f-full-catalog').checked = !!c.fullCatalog;
   showSection(c);
   document.getElementById('f-vm-show').checked = !!(c.venueMenu && c.venueMenu.show);
-  document.getElementById('f-vm-description').value = (c.venueMenu && c.venueMenu.description) || '';
+  document.getElementById('f-vm-description').value = catDesc(c);
   document.getElementById('f-vm-banner').value = (c.venueMenu && c.venueMenu.bannerUrl) || '';
   document.getElementById('form-mode-label').textContent = 'Editing: ' + c.title;
   updateSongCount(); previewBanner(); previewSquareImage();
@@ -1442,6 +1442,7 @@ function renderWhereShows(c) {
   box.style.display = 'block';
   list.innerHTML = rows.map(function(r){ return '<div>&#8226; ' + r + '</div>'; }).join('');
 }
+function catDesc(c) { return String((c && ((c.venueMenu && c.venueMenu.description) || c.description)) || ''); }
 function saveCategory() {
   var title = document.getElementById('f-title').value.trim();
   if (!title) { showToast('Title required'); return; }
@@ -1469,11 +1470,13 @@ function saveCategory() {
   var editId = document.getElementById('edit-id').value;
   var id = editId || 'cat_' + Date.now();
   var order = editId ? (function(){ var c = categories.find(function(x){return x.id===editId;}); return c ? (c.order||0) : categories.length; })() : categories.length;
+  var was = categories.find(function(x){return x.id===editId;}) || {};
   var venueMenu = {
     show: document.getElementById('f-vm-show').checked,
     description: document.getElementById('f-vm-description').value.trim(),
     bannerUrl: document.getElementById('f-vm-banner').value.trim()
   };
+  venueMenu = Object.assign({}, was.venueMenu || {}, venueMenu);
   var catData = {id:id, title:title, genres:genres, genre:genres[0]||'', image:document.getElementById('f-image').value.trim(), squareImage:document.getElementById('f-square-image').value.trim(), songs:songs, spotifyUrl:document.getElementById('f-spotify').value.trim(), spotifyQrUrl:document.getElementById('f-spotify-qr').value.trim(), status:document.getElementById('f-status').value, order:order, classicBingo:isClassic, classicRange:(isClassic && document.getElementById('f-classic-range').value === '50') ? 50 : 75, classicPattern:isClassic ? document.getElementById('f-classic-pattern').value : 'line', themedBingo:isThemed, venueMenu:venueMenu, vaultListId:(vaultListId && vaultListId!=='__new__') ? vaultListId : null, songFormat:songFormat, group:(document.getElementById('f-group').value.trim() || null)};
   // unified:true on brand-new categories so they show up in this same
   // library view immediately — that view only shows categories that have
@@ -1482,6 +1485,7 @@ function saveCategory() {
   // existing category's unified flag, whatever it is, survives an edit).
   catData.fullCatalog = document.getElementById('f-full-catalog').checked;
   if (!editId) catData.unified = true;
+  if (was.description) catData.description = null;   // one description only, the one the Planner reads
   var finish = function(){ if (!isClassic && !isThemed) saveSection(title); saveToFirebase(catData); closeCatForm(); showToast(editId ? 'Updated!' : 'Category added!'); };
   if (vaultListId === '__new__') {
     createVaultList(title, songs, isThemed).then(function(newId){ catData.vaultListId = newId; if (!songs) catData.songs = ''; finish(); }).catch(function(err){ showToast('Could not create the Vault list: ' + (err && err.message || err)); });
@@ -2054,7 +2058,7 @@ function renderLikes(){
   if (!v) { list.innerHTML = ''; return; }
   var liked = {}; likesGroup().forEach(function(g){ (g.likedCategoryIds || []).forEach(function(id){ liked[id] = true; }); });
   var q = document.getElementById('likes-search').value.trim().toLowerCase();
-  var cats = categories.filter(function(c){ return (!q || (c.title||'').toLowerCase().indexOf(q) !== -1) && (!likesOnly || liked[c.id]); })
+  var cats = categories.filter(function(c){ return (!q || ((c.title||'')+' '+catDesc(c)).toLowerCase().indexOf(q) !== -1) && (!likesOnly || liked[c.id]); })
     .sort(function(a,b){ return (a.title||'').localeCompare(b.title||''); });
   var n = Object.keys(liked).filter(function(id){ return categories.some(function(c){return c.id===id;}); }).length;
   document.getElementById('likes-count').textContent = n + ' liked';
