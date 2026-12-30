@@ -96,7 +96,8 @@ html,body{min-height:100%;font-family:var(--font);background:var(--bg);color:var
 .search-box input:focus{outline:none;border-color:var(--gold-border2);box-shadow:0 0 0 3px rgba(201,168,76,.07)}
 .search-box input::placeholder{color:var(--text3);font-style:italic}
 .search-icon{position:absolute;left:16px;top:50%;transform:translateY(-50%);color:var(--gold);font-size:15px;pointer-events:none;opacity:.7}
-.filter-pills{display:flex;gap:6px;flex-wrap:wrap}
+.filter-pills{display:flex;gap:6px;flex-wrap:wrap;width:100%}
+.filter-pills[hidden]{display:none}
 .pill{background:transparent;border:1px solid var(--border2);border-radius:99px;padding:7px 16px;font-size:11px;font-weight:500;font-family:var(--cinzel);letter-spacing:.08em;text-transform:uppercase;color:var(--text2);cursor:pointer;transition:all .2s;white-space:nowrap}
 .pill:hover{border-color:var(--gold-border);color:var(--gold2)}
 .pill.active{background:var(--gold-dim);border-color:var(--gold-border2);color:var(--gold2)}
@@ -336,7 +337,8 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
     <input type="text" id="search-input" aria-label="Search Playlists" oninput="renderGrid()">
   </div>
   <button type="button" class="btn btn-primary" id="lc-toggle" onclick="lcToggle()">Card Report</button>
-  <div class="filter-pills" id="filter-pills"></div>
+  <button type="button" class="btn btn-primary" id="filter-toggle" aria-expanded="false" aria-controls="filter-pills" onclick="toggleFilters()">Filters ▾</button>
+  <div class="filter-pills" id="filter-pills" hidden></div>
 </div>
 <div class="add-row adm-only" hidden><button class="btn btn-primary" onclick="addCategory()">+ Add Category</button></div>
 <div class="cat-count" id="cat-count"></div>
@@ -1331,7 +1333,14 @@ function buildFilterPills() {
     return '<button class="pill' + (activeFilter === val ? ' active' : '') + '" onclick="setFilter(\'' + val + '\')">' + g + '</button>';
   }).join('');
 }
-function setFilter(val) { activeFilter = val; buildFilterPills(); renderGrid(); }
+function setFilter(val) { activeFilter = val; buildFilterPills(); renderGrid(); labelFilterToggle(); }
+function labelFilterToggle() {
+  var open = !document.getElementById('filter-pills').hidden;
+  var b = document.getElementById('filter-toggle');
+  b.textContent = (activeFilter === 'all' ? 'Filters' : 'Filter: ' + activeFilter) + (open ? ' ▴' : ' ▾');
+  b.setAttribute('aria-expanded', open);
+}
+function toggleFilters() { var p = document.getElementById('filter-pills'); p.hidden = !p.hidden; labelFilterToggle(); }
 
 // ── ADMIN ─────────────────────────────────────────────────────────────────────
 function showAdminTools() {
