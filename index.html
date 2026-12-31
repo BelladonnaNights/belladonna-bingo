@@ -278,6 +278,7 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
 .add-row[hidden],.nav-menu [hidden],#cf-delete[hidden]{display:none}
 </style>
 <script src="seed-text.js?v=1"></script>
+<script src="content-tags.js?v=1"></script>
 </head>
 <body>
 
@@ -341,6 +342,7 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
   <button type="button" class="btn btn-primary" id="lc-toggle" onclick="lcToggle()">Card Report</button>
   <button type="button" class="btn btn-primary" id="filter-toggle" aria-expanded="false" aria-controls="filter-pills" onclick="toggleFilters()">Filters ▾</button>
   <div class="filter-pills" id="filter-pills" hidden></div>
+  <div id="ct-hide" style="width:100%" hidden></div>
 </div>
 <div class="add-row adm-only" hidden><button class="btn btn-primary" onclick="addCategory()">+ Add Category</button></div>
 <div class="cat-count" id="cat-count"></div>
@@ -420,6 +422,7 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
               <select class="form-input" id="f-section" onchange="sectionPicked=true"><option value="evergreen">Evergreen</option><option value="themed">Themed</option><option value="holiday">Holiday</option></select></div>
             <div class="form-group"><label class="form-label">Collapsible Group</label><input class="form-input" type="text" id="f-group" list="group-list" autocomplete="off" title="Categories with the same group name are tucked into one collapsed group on the public page"><datalist id="group-list"></datalist></div>
           </div>
+          <div class="form-group"><label class="form-label">Content</label><div id="f-content"></div></div>
           <input type="checkbox" id="f-classic-bingo" style="display:none">
           <div class="form-hint cf-typehint" id="bingo-type-hint"></div>
           <div class="form-group"><label class="form-label">Genre Tags (Separate With Commas)</label><input class="form-input" type="text" id="f-genre"></div>
@@ -1286,7 +1289,7 @@ function renderGrid() {
     var genres = getGenres(c);
     var ms = !q || c.title.toLowerCase().includes(q) || genres.join(' ').toLowerCase().includes(q) || catDesc(c).toLowerCase().includes(q);
     var mf = activeFilter === 'all' || genres.map(function(g){return g.toLowerCase();}).indexOf(activeFilter.toLowerCase()) !== -1;
-    return ms && mf;
+    return ms && mf && !(adminUnlocked && CT.blocked(c));
   });
   var scheduledIds = getTonightScheduledCatIds();
   if (scheduledIds.length) {
@@ -1367,7 +1370,8 @@ function labelFilterToggle() {
   b.textContent = (activeFilter === 'all' ? 'Filters' : 'Filter: ' + activeFilter) + (open ? ' ▴' : ' ▾');
   b.setAttribute('aria-expanded', open);
 }
-function toggleFilters() { var p = document.getElementById('filter-pills'); p.hidden = !p.hidden; labelFilterToggle(); }
+function toggleFilters() { var p = document.getElementById('filter-pills'); p.hidden = !p.hidden; document.getElementById('ct-hide').hidden = p.hidden || !adminUnlocked; labelFilterToggle(); }
+CT.bar(document.getElementById('ct-hide'), function() { renderGrid(); });
 
 // ── ADMIN ─────────────────────────────────────────────────────────────────────
 var dlPicked = {};
@@ -1502,6 +1506,7 @@ document.addEventListener('DOMContentLoaded', function(){ bingoTypeChanged(); })
 function resetForm() {
   ['edit-id','f-title','f-group','f-genre','f-image','f-square-image','f-songs','f-spotify','f-spotify-qr','f-vm-description','f-vm-banner','f-rating'].forEach(function(id){ document.getElementById(id).value = ''; });
   document.getElementById('f-classic-bingo').checked = false;
+  document.getElementById('f-content').innerHTML = CT.boxes([]);
   document.getElementById('f-classic-range').value = '75'; document.getElementById('f-classic-pattern').value = 'line';
   document.getElementById('f-bingo-type').value = 'music'; bingoTypeChanged();
   showSection(null);
@@ -1523,6 +1528,7 @@ function editCategory(id) {
   document.getElementById('f-title').value = c.title || '';
   document.getElementById('f-group').value = c.group || '';
   document.getElementById('f-rating').value = c.rating || '';
+  document.getElementById('f-content').innerHTML = CT.boxes(c.content ? Object.values(c.content) : []);
   document.getElementById('f-genre').value = getGenres(c).join(', ');
   document.getElementById('f-image').value = c.image || '';
   document.getElementById('f-square-image').value = c.squareImage || '';
@@ -1607,6 +1613,7 @@ function saveCategory() {
   catData.fullCatalog = document.getElementById('f-full-catalog').checked;
   if (!editId) catData.unified = true;
   catData.rating = document.getElementById('f-rating').value || null;
+  catData.content = CT.read(document.getElementById('f-content'));
   catData.tags = null;   // genre tags are the one tag list, shared with the Vault and Planner
   if (was.description) catData.description = null;   // one description only, the one the Planner reads
   var finish = function(){ if (!isClassic && !isThemed) saveSection(title); saveToFirebase(catData); closeCatForm(); showToast(editId ? 'Updated!' : 'Category added!'); };
