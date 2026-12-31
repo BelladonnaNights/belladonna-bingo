@@ -381,6 +381,15 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
     <div class="modal-header"><div class="modal-title">Download Categories</div><button class="modal-close" onclick="closeDownload()" aria-label="Close">✕</button></div>
     <div class="modal-body">
       <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px"><input type="checkbox" id="dl-desc" style="width:18px;height:18px;accent-color:var(--gold)"> Include Descriptions</label>
+      <div class="form-group" style="margin-top:18px"><label class="form-label" for="dl-songs">Song Playlists</label>
+        <select class="form-input" id="dl-songs" onchange="downloadSongsChanged()"><option value="">No Songs</option><option value="all">All Playlists</option><option value="pick">Choose Playlists</option></select></div>
+      <div id="dl-pick" hidden>
+        <div style="display:flex;gap:8px;margin-bottom:8px"><button type="button" class="btn btn-ghost" onclick="downloadCheckAll(true)">Select All</button><button type="button" class="btn btn-ghost" onclick="downloadCheckAll(false)">Clear</button></div>
+        <label class="form-label" for="dl-find">Search</label>
+        <input class="form-input" type="text" id="dl-find" oninput="downloadFind()">
+        <div id="dl-list" style="max-height:38vh;overflow:auto;margin-top:8px"></div>
+        <div id="dl-count" style="margin-top:8px;font-size:12px;opacity:.7"></div>
+      </div>
     </div>
     <div class="modal-footer"><button class="btn btn-ghost" onclick="closeDownload()">Cancel</button><button class="btn btn-primary" onclick="downloadCategories()">Download</button></div>
   </div>
@@ -1355,23 +1364,85 @@ function labelFilterToggle() {
 function toggleFilters() { var p = document.getElementById('filter-pills'); p.hidden = !p.hidden; labelFilterToggle(); }
 
 // ── ADMIN ─────────────────────────────────────────────────────────────────────
-function openDownload() { if (!adminUnlocked) return; var m = document.getElementById('nav-acct'); if (m) m.open = false; document.getElementById('dl-overlay').classList.add('show'); }
-function closeDownload() { document.getElementById('dl-overlay').classList.remove('show'); }
-// every category in the library, as a CSV, in the same order as the three sections on the page
-function downloadCategories() {
+var dlPicked = {};
+function openDownload() {
   if (!adminUnlocked) return;
-  var desc = document.getElementById('dl-desc').checked;
-  var cell = function(v) { v = String(v == null ? '' : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
-  var rows = [['Category', 'Bingo Type'].concat(desc ? ['Description'] : [])];
+  var m = document.getElementById('nav-acct'); if (m) m.open = false;
+  dlPicked = {}; document.getElementById('dl-songs').value = ''; document.getElementById('dl-find').value = ''; downloadSongsChanged();
+  document.getElementById('dl-overlay').classList.add('show');
+}
+function closeDownload() { document.getElementById('dl-overlay').classList.remove('show'); }
+// every category in the library, in the same order as the three sections on the page
+function downloadList() {
+  var out = [];
   BINGO_TYPES.forEach(function(type) {
     categories.filter(function(c) { return c.unified === true && bingoTypeOf(c) === type[0]; })
       .sort(function(a, b) { return String(a.title).localeCompare(String(b.title)); })
-      .forEach(function(c) { rows.push([c.title, type[1]].concat(desc ? [catDesc(c)] : [])); });
+      .forEach(function(c) { out.push({ c: c, type: type[1] }); });
+  });
+  return out;
+}
+// a category's playlist as [song, artist or show] pairs; the host-only notes after "||" are left out
+function downloadSongs(c) {
+  var l = c.vaultListId && vaultLists.find(function(x) { return x.id === c.vaultListId; });
+  var text = l ? listText(l, c.songFormat) : (c.songs || '');
+  return String(text).split('\n').map(function(line) {
+    line = line.split('||')[0].trim();
+    if (!line) return null;
+    if (c.themedBingo) { var p = line.split(' | '); return [(p[0] || p[1] || '').trim(), '']; }
+    var i = line.lastIndexOf(' \u2013 ');
+    return i === -1 ? [line, ''] : [line.slice(0, i), line.slice(i + 3)];
+  }).filter(Boolean);
+}
+function downloadSongsChanged() {
+  var pick = document.getElementById('dl-songs').value === 'pick';
+  document.getElementById('dl-pick').hidden = !pick;
+  if (!pick) return;
+  var box = document.getElementById('dl-list'); box.textContent = '';
+  var group = '';
+  downloadList().forEach(function(x) {
+    var n = downloadSongs(x.c).length; if (!n) return;
+    if (x.type !== group) { group = x.type; var h = document.createElement('div'); h.className = 'form-label'; h.style.margin = '10px 0 4px'; h.textContent = group; box.appendChild(h); }
+    var row = document.createElement('label'); row.style.cssText = 'display:flex;align-items:center;gap:10px;padding:5px 0;cursor:pointer;font-size:14px';
+    var cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = x.c.id; cb.checked = !!dlPicked[x.c.id]; cb.style.accentColor = 'var(--gold)';
+    cb.onchange = function() { dlPicked[cb.value] = cb.checked; downloadCount(); };
+    var t = document.createElement('span'); t.textContent = x.c.title + ' (' + n + ')';
+    row.appendChild(cb); row.appendChild(t); box.appendChild(row);
+  });
+  downloadFind(); downloadCount();
+}
+function downloadFind() {
+  var q = document.getElementById('dl-find').value.trim().toLowerCase();
+  document.querySelectorAll('#dl-list > label').forEach(function(r) { r.style.display = r.textContent.toLowerCase().indexOf(q) === -1 ? 'none' : 'flex'; });
+}
+function downloadCheckAll(on) {
+  document.querySelectorAll('#dl-list > label').forEach(function(r) {
+    if (r.style.display === 'none') return;
+    var cb = r.querySelector('input'); cb.checked = on; dlPicked[cb.value] = on;
+  });
+  downloadCount();
+}
+function downloadCount() {
+  var n = Object.keys(dlPicked).filter(function(k) { return dlPicked[k]; }).length;
+  document.getElementById('dl-count').textContent = n + ' Selected';
+}
+function downloadCategories() {
+  if (!adminUnlocked) return;
+  var desc = document.getElementById('dl-desc').checked, songs = document.getElementById('dl-songs').value;
+  if (songs === 'pick' && !Object.keys(dlPicked).some(function(k) { return dlPicked[k]; })) { showToast('Choose at least one playlist'); return; }
+  var cell = function(v) { v = String(v == null ? '' : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
+  var rows = [['Category', 'Bingo Type'].concat(desc ? ['Description'] : [], songs ? ['Song', 'Artist Or Show'] : [])];
+  downloadList().forEach(function(x) {
+    var base = [x.c.title, x.type].concat(desc ? [catDesc(x.c)] : []);
+    if (!songs) { rows.push(base); return; }
+    var list = songs === 'all' || dlPicked[x.c.id] ? downloadSongs(x.c) : [];
+    if (!list.length) rows.push(base.concat(['', '']));
+    else list.forEach(function(p) { rows.push(base.concat(p)); });
   });
   if (rows.length === 1) { showToast('Categories are still loading'); return; }
   var a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(function(r) { return r.map(cell).join(','); }).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
-  a.download = 'Bingo Categories' + (desc ? ' With Descriptions' : '') + '.csv';
+  a.download = 'Bingo Categories' + (songs ? ' And Songs' : '') + (desc ? ' With Descriptions' : '') + '.csv';
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(function() { URL.revokeObjectURL(a.href); }, 2000);
   closeDownload();
