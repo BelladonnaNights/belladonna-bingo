@@ -414,6 +414,8 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
               <select class="form-input" id="f-bingo-type" onchange="bingoTypeChanged()"><option value="music">Music Bingo</option><option value="classic">Classic Bingo</option><option value="themed">Wildcard Bingo</option></select></div>
             <div class="form-group"><label class="form-label">Status</label>
               <select class="form-input" id="f-status"><option value="live">Live</option><option value="coming">Coming Soon</option></select></div>
+            <div class="form-group"><label class="form-label">Rating</label>
+              <select class="form-input" id="f-rating"><option value="">Not Rated</option><option value="family">Family Friendly</option><option value="explicit">Explicit</option></select></div>
             <div class="form-group" id="section-group"><label class="form-label">Section</label>
               <select class="form-input" id="f-section" onchange="sectionPicked=true"><option value="evergreen">Evergreen</option><option value="themed">Themed</option><option value="holiday">Holiday</option></select></div>
             <div class="form-group"><label class="form-label">Collapsible Group</label><input class="form-input" type="text" id="f-group" list="group-list" autocomplete="off" title="Categories with the same group name are tucked into one collapsed group on the public page"><datalist id="group-list"></datalist></div>
@@ -1498,7 +1500,7 @@ function bingoTypeChanged() {
 document.addEventListener('DOMContentLoaded', function(){ bingoTypeChanged(); });
 
 function resetForm() {
-  ['edit-id','f-title','f-group','f-genre','f-image','f-square-image','f-songs','f-spotify','f-spotify-qr','f-vm-description','f-vm-banner'].forEach(function(id){ document.getElementById(id).value = ''; });
+  ['edit-id','f-title','f-group','f-genre','f-image','f-square-image','f-songs','f-spotify','f-spotify-qr','f-vm-description','f-vm-banner','f-rating'].forEach(function(id){ document.getElementById(id).value = ''; });
   document.getElementById('f-classic-bingo').checked = false;
   document.getElementById('f-classic-range').value = '75'; document.getElementById('f-classic-pattern').value = 'line';
   document.getElementById('f-bingo-type').value = 'music'; bingoTypeChanged();
@@ -1520,6 +1522,7 @@ function editCategory(id) {
   document.getElementById('edit-id').value = id;
   document.getElementById('f-title').value = c.title || '';
   document.getElementById('f-group').value = c.group || '';
+  document.getElementById('f-rating').value = c.rating || '';
   document.getElementById('f-genre').value = getGenres(c).join(', ');
   document.getElementById('f-image').value = c.image || '';
   document.getElementById('f-square-image').value = c.squareImage || '';
@@ -1603,6 +1606,7 @@ function saveCategory() {
   // existing category's unified flag, whatever it is, survives an edit).
   catData.fullCatalog = document.getElementById('f-full-catalog').checked;
   if (!editId) catData.unified = true;
+  catData.rating = document.getElementById('f-rating').value || null;
   catData.tags = null;   // genre tags are the one tag list, shared with the Vault and Planner
   if (was.description) catData.description = null;   // one description only, the one the Planner reads
   var finish = function(){ if (!isClassic && !isThemed) saveSection(title); saveToFirebase(catData); closeCatForm(); showToast(editId ? 'Updated!' : 'Category added!'); };
@@ -1701,6 +1705,7 @@ function addVenue() {
   var prevV = venues.find(function(x){return x.id===id;}) || {};
   var venueRec = {id:id, name:name, day:day, time:time, host:host, status:status, locationId:bingoLocationId};
   if (prevV.likedCategoryIds) venueRec.likedCategoryIds = prevV.likedCategoryIds;
+  if (prevV.familyFriendly) venueRec.familyFriendly = true;
   ['cadence','cadenceAnchor'].forEach(function(k){ if (prevV[k]) venueRec[k] = prevV[k]; });
   db.ref('bingo/landing/venues/' + id).set(venueRec);
   document.getElementById('venue-name-input').value = '';
@@ -1749,10 +1754,12 @@ function renderVenueList() {
 function renderSchedCatChecks() {
   var editIdEl = document.getElementById('sched-edit-id');
   if (!editIdEl) return; // overlay not in DOM yet
+  var venueId = (document.getElementById('sched-venue-select') || {}).value || '';
+  var allowed = categories.filter(function(c){ return !famBlocked(venueId, c.id); });
   var opts = '<option value="">— pick a category —</option>';
-  categories.forEach(function(c) { opts += '<option value="' + c.id + '">' + c.title + '</option>'; });
+  allowed.forEach(function(c) { opts += '<option value="' + c.id + '">' + c.title + '</option>'; });
   var opts3 = '<option value="">(none)</option>';
-  categories.forEach(function(c) { opts3 += '<option value="' + c.id + '">' + c.title + '</option>'; });
+  allowed.forEach(function(c) { opts3 += '<option value="' + c.id + '">' + c.title + '</option>'; });
   var editId = editIdEl.value;
   var entry = editId ? scheduleEntries.find(function(e){return e.id===editId;}) : null;
   var rounds = entry ? (entry.rounds || []) : [];
@@ -1768,6 +1775,10 @@ function renderSchedCatChecks() {
 
 function updateRecentHint() {
   var venueId = document.getElementById('sched-venue-select').value;
+  // switching to a Family Friendly venue drops any Explicit rounds already chosen
+  var picked = ['sched-round-1','sched-round-2','sched-round-3'].map(function(i){ var el = document.getElementById(i); return el ? el.value : ''; });
+  renderSchedCatChecks();
+  ['sched-round-1','sched-round-2','sched-round-3'].forEach(function(i, n){ var el = document.getElementById(i); if (el) el.value = famBlocked(venueId, picked[n]) ? '' : picked[n]; });
   // Default the Host field to this venue's usual host — but only when adding
   // a brand-new entry; editing an existing one keeps whatever's already set
   // on that specific date, so swapping a host for one night never touches
@@ -1830,6 +1841,7 @@ function saveSchedEntry() {
   var r2 = document.getElementById('sched-round-2').value;
   var r3 = document.getElementById('sched-round-3').value;
   if (!r1 && !r2) { showToast('Pick at least one round'); return; }
+  if ([r1, r2, r3].some(function(c){ return famBlocked(venueId, c); })) { showToast('That venue is Family Friendly. Pick a category that is not Explicit.'); return; }
   var rounds = [r1, r2, r3].filter(Boolean);
   var categoryIds = rounds.filter(function(id,i,a){return a.indexOf(id)===i;});
   var notes = document.getElementById('sched-notes').value.trim();
@@ -2047,6 +2059,7 @@ function bulkParse() {
         // Try partial match
         match = categories.find(function(c){ return c.title.toLowerCase().indexOf(catName) !== -1 || catName.indexOf(c.title.toLowerCase()) !== -1; });
       }
+      if (match && famBlocked(venueId, match.id)) match = null;
       rounds.push({ raw: seg.slice(colonIdx+1).trim(), catId: match ? match.id : null, catTitle: match ? match.title : null });
     });
 
@@ -2172,10 +2185,20 @@ function likesGroup(){
   var k = likesNorm(v.name);
   return venues.filter(function(x){ return likesNorm(x.name) === k; });
 }
+// Family Friendly venues never get a category marked Explicit.
+function venueFamily(venueId){
+  var v = venues.find(function(x){return x.id===venueId;}); if (!v) return false;
+  var k = likesNorm(v.name);
+  return venues.some(function(x){ return x.familyFriendly && likesNorm(x.name) === k; });
+}
+function famBlocked(venueId, catId){
+  var c = categories.find(function(x){return x.id===catId;});
+  return !!(c && c.rating === 'explicit' && venueFamily(venueId));
+}
 function renderLikes(){
   var v = likesVenue(); var list = document.getElementById('likes-list');
   if (!v) { list.innerHTML = ''; return; }
-  var liked = {}; likesGroup().forEach(function(g){ (g.likedCategoryIds || []).forEach(function(id){ liked[id] = true; }); });
+  var liked = {}; likesGroup().forEach(function(g){ (g.likedCategoryIds || []).forEach(function(id){ if (!famBlocked(v.id, id)) liked[id] = true; }); });
   var q = document.getElementById('likes-search').value.trim().toLowerCase();
   var cats = categories.filter(function(c){ return (!q || ((c.title||'')+' '+catDesc(c)).toLowerCase().indexOf(q) !== -1) && (!likesOnly || liked[c.id]); })
     .sort(function(a,b){ return (a.title||'').localeCompare(b.title||''); });
@@ -2185,13 +2208,14 @@ function renderLikes(){
   btn.textContent = likesOnly ? 'Liked only' : 'All'; btn.classList.toggle('active', !likesOnly);
   list.innerHTML = cats.length ? cats.map(function(c){
     var on = !!liked[c.id];
+    if (famBlocked(v.id, c.id)) return '<div style="display:flex;align-items:center;gap:12px;padding:9px 6px;border-bottom:.5px solid var(--border);opacity:.45"><span style="font-size:22px;line-height:1;width:26px;text-align:center;color:var(--text3)">&#9825;</span><span style="font-size:14px;color:var(--text2)">' + esc(c.title || '') + ' (Explicit)</span></div>';
     return '<div onclick="toggleLike(\'' + c.id + '\')" style="display:flex;align-items:center;gap:12px;padding:9px 6px;border-bottom:.5px solid var(--border);cursor:pointer">'
       + '<span style="font-size:22px;line-height:1;width:26px;text-align:center;color:' + (on ? '#e05a86' : 'var(--text3)') + '">' + (on ? '&#9829;' : '&#9825;') + '</span>'
       + '<span style="font-size:14px;color:' + (on ? 'var(--text)' : 'var(--text2)') + '">' + esc(c.title || '') + '</span></div>';
   }).join('') : '<div style="font-size:13px;color:var(--text3);font-style:italic;padding:10px">' + (likesOnly ? 'No liked categories yet.' : 'No categories match.') + '</div>';
 }
 function toggleLike(catId){
-  var v = likesVenue(); if (!v || !db) return;
+  var v = likesVenue(); if (!v || !db || famBlocked(v.id, catId)) return;
   var group = likesGroup();
   var turnOn = !group.some(function(g){ return (g.likedCategoryIds || []).indexOf(catId) !== -1; });
   group.forEach(function(g){
