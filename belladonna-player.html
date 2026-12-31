@@ -462,12 +462,15 @@ html, body {
   color:var(--gold2); border:1px solid rgba(201,168,76,0.3);
   border-radius:3px; padding:1px 4px; margin-left:4px; flex-shrink:0;
 }
-/* Clean mode toggle button — active state */
-.btn-sm.clean-active {
-  border-color:rgba(201,168,76,0.6);
-  color:var(--gold);
-  background:rgba(201,168,76,0.08);
-}
+/* Dirty / Clean switch: the bright word and the knob show which is on; the green light means Clean */
+.cd-switch { display:flex; align-items:center; gap:8px; padding:6px 12px; background:transparent; border:1px solid var(--border2); border-radius:99px; cursor:pointer; font-family:var(--font-heading); font-size:11px; letter-spacing:.1em; text-transform:uppercase; white-space:nowrap; }
+.cd-word { color:var(--text2); opacity:.45; }
+.cd-switch:not(.on) .cd-dirty, .cd-switch.on .cd-clean { color:var(--gold2); opacity:1; font-weight:700; }
+.cd-track { position:relative; width:36px; height:18px; border-radius:99px; border:1px solid var(--gold2); flex-shrink:0; }
+.cd-knob { position:absolute; top:2px; left:2px; width:12px; height:12px; border-radius:50%; background:var(--gold2); transition:left .18s; }
+.cd-switch.on .cd-knob { left:20px; }
+.cd-light { width:9px; height:9px; border-radius:50%; flex-shrink:0; visibility:hidden; background:#35d46a; box-shadow:0 0 8px #35d46a; }
+.cd-switch.on .cd-light { visibility:visible; }
 
 .btn-sm {
   display:flex; align-items:center; gap:6px;
@@ -2115,7 +2118,7 @@ html.p-narrow .np-right{display:none}
               <div id="pl-meta" class="pl-meta" style="margin-top:4px;"></div>
             </div>
             <div class="pl-controls" id="pl-controls" style="display:none;">
-              <button class="btn-sm" id="btn-clean-toggle" onclick="toggleCleanMode()" title="Toggle between explicit and clean versions">🅴 Explicit</button>
+              <button type="button" class="cd-switch on" id="btn-clean-toggle" role="switch" aria-checked="true" aria-label="Clean versions" onclick="toggleCleanMode()"><span class="cd-word cd-dirty">Dirty</span><span class="cd-track"><span class="cd-knob"></span></span><span class="cd-word cd-clean">Clean</span><span class="cd-light"></span></button>
               <button class="btn-sm" id="btn-bb-pl-reshuffle" onclick="bbPLReshuffle()" style="display:none;">⇄ Reshuffle</button>
               <button class="btn-sm" id="btn-bb-pl-play" onclick="bbPLPlay()" style="display:none;">▶ Play shuffled</button>
               <button class="btn-sm" id="btn-shuffle" onclick="toggleShuffle()">⇄ Shuffle</button>
@@ -3531,9 +3534,7 @@ async function selectPL(id) {
   const _tt3=document.getElementById('topbar-title'); if(_tt3) _tt3.textContent = pl.name;
 
   document.getElementById('btn-shuffle').classList.toggle('active', S.shuffle);
-  // Reset clean toggle to Explicit (dirty) default on each playlist open
-  const cleanBtn = document.getElementById('btn-clean-toggle');
-  if (cleanBtn) { cleanBtn.textContent = '🅴 Explicit'; cleanBtn.classList.remove('clean-active'); }
+  paintCleanToggle();   // one setting for every playlist; it stays where you left it
   S.plSearch=''; S.plSort='index'; S.plSortDir=1;
   const ps = document.getElementById('pl-search');
   if (ps) ps.value='';
@@ -4109,8 +4110,8 @@ function renderRow(t, displayIdx, origIdx) {
 
   const cleanVersion = !bulkMode && S.cleanPairs?.get(t.id);
   // Sub-row visibility is driven ONLY by whether this specific track was
-  // manually expanded — completely independent of _cleanMode (which only
-  // decides which version actually PLAYS). Previously this used _cleanMode
+  // manually expanded — completely independent of the Dirty/Clean switch (which only
+  // decides which version actually PLAYS). Previously this used the switch
   // for visibility too, so toggling playback mode would show/hide every
   // clean sub-row at once, and any re-render (which happens constantly)
   // would wipe out whatever the user had manually expanded.
@@ -4926,55 +4927,55 @@ function libRowCueDots(trackId) {
 // Clean files have no suffix — they're the base title.
 // S.cleanPairs maps explicit track id → clean library track.
 
+const DIRTY_TAG = /[\(\[]\s*e\s*[\)\]]|[\(\[][^\)\]]*\b(explicit|dirty)\b[^\)\]]*[\)\]]/i;
 function normBaseTitle(title) {
   return (title||'')
-    .replace(/\s*\(E\)\s*$/i, '')   // strip trailing (E)
-    .replace(/\s*\[E\]\s*$/i, '')   // strip trailing [E]
+    .replace(/[\(\[]\s*e\s*[\)\]]/gi, '')
+    .replace(/[\(\[][^\)\]]*\b(explicit|dirty|clean|radio edit|amended|edited|censored)\b[^\)\]]*[\)\]]/gi, '')
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '');
 }
 
 function buildCleanPairs() {
-  S.cleanPairs = new Map();
-  // Index all clean (non-E) tracks by normalized base title + artist
+  S.cleanPairs = new Map();   // dirty track id → clean track
+  S.dirtyPairs = new Map();   // clean track id → dirty track
+  const keyOf = t => normBaseTitle(t.title) + '|' + (t.artist||'').toLowerCase().replace(/[^a-z0-9]/g,'');
   const cleanByKey = new Map();
   S.library.forEach(t => {
-    const isExplicit = /\(E\)|\[E\]/i.test(t.title||'');
-    if (!isExplicit) {
-      const key = normBaseTitle(t.title) + '|' + (t.artist||'').toLowerCase().replace(/[^a-z0-9]/g,'');
-      if (!cleanByKey.has(key)) cleanByKey.set(key, t);
-    }
+    if (DIRTY_TAG.test(t.title||'')) return;
+    const key = keyOf(t);
+    if (!cleanByKey.has(key)) cleanByKey.set(key, t);
   });
-  // Map each explicit track to its clean counterpart
   S.library.forEach(t => {
-    const isExplicit = /\(E\)|\[E\]/i.test(t.title||'');
-    if (isExplicit) {
-      const key = normBaseTitle(t.title) + '|' + (t.artist||'').toLowerCase().replace(/[^a-z0-9]/g,'');
-      const clean = cleanByKey.get(key);
-      if (clean) S.cleanPairs.set(t.id, clean);
-    }
+    if (!DIRTY_TAG.test(t.title||'')) return;
+    const clean = cleanByKey.get(keyOf(t));
+    if (!clean) return;
+    S.cleanPairs.set(t.id, clean);
+    S.dirtyPairs.set(clean.id, t);
   });
-  console.log('[Clean pairs] Found', S.cleanPairs.size, 'explicit↔clean pairs');
+  console.log('[Clean pairs] Found', S.cleanPairs.size, 'dirty↔clean pairs');
 }
 
-// Returns the track to actually play — respects clean mode for current playlist
+const cleanOn = () => S.settings.cleanOn !== false;   // Clean unless this host has switched to Dirty
+
+// Returns the track to actually play: the copy that matches the switch, when you own it
 function resolveCleanTrack(t) {
-  if (!S.currentPL?._cleanMode) return t;
-  const clean = S.cleanPairs?.get(t.id);
-  return clean || t; // fall back to explicit if no clean version exists
+  const other = (cleanOn() ? S.cleanPairs : S.dirtyPairs)?.get(t.id);
+  return other && resolveHandle(other) ? other : t;
 }
 
-// Toggle clean mode on the current playlist page
-function toggleCleanMode() {
-  if (!S.currentPL) return;
-  S.currentPL._cleanMode = !S.currentPL._cleanMode;
+function paintCleanToggle() {
   const btn = document.getElementById('btn-clean-toggle');
-  if (btn) {
-    btn.textContent = S.currentPL._cleanMode ? '🅒 Clean' : '🅴 Explicit';
-    btn.classList.toggle('clean-active', S.currentPL._cleanMode);
-  }
-  renderTrackList();
-  toast(S.currentPL._cleanMode ? '🅒 Clean mode — clean versions will play' : '🅴 Explicit mode');
+  if (!btn) return;
+  btn.classList.toggle('on', cleanOn());
+  btn.setAttribute('aria-checked', cleanOn());
+}
+
+function toggleCleanMode() {
+  S.settings.cleanOn = !cleanOn();
+  paintCleanToggle();
+  if (db && S.user) { try { db.ref('player/users/' + S.user.username + '/settings/playback/cleanOn').set(S.settings.cleanOn); } catch (e) {} }
+  if (S.currentPL) renderTrackList();
 }
 
 // Expand/collapse a clean version sub-row. Persists in _expandedCleanRows
@@ -5036,7 +5037,7 @@ function renderLibrary() {
           '</div>' +
         '</div>';
       const cleanRow = cleanVersion
-        ? '<div class="track-row track-row-clean' + (isCleanExpanded ? ' expanded' : '') + '" id="crow-lib-'+t.id+'" ondblclick="playFromLibrary(\''+cleanVersion.id+'\')">' +
+        ? '<div class="track-row track-row-clean' + (isCleanExpanded ? ' expanded' : '') + '" id="crow-lib-'+t.id+'" ondblclick="playFromLibrary(\''+cleanVersion.id+'\',true)">' +
             '<div class="t-num"></div>' +
             '<div class="t-art">'+(cleanVersion.artUrl?'<img src="'+cleanVersion.artUrl+'" loading="lazy">':'<div class="t-art-ph">♪</div>')+'</div>' +
             '<div class="t-title-cell" style="display:flex;align-items:center;gap:4px;">'+esc(cleanVersion.title||'')+' <span class="clean-badge">CLEAN</span></div>' +
@@ -5104,9 +5105,10 @@ function deleteFromLibrary(id) {
 
 // Play a single track straight from the library without needing a playlist.
 // Sets up a temporary one-track "Now" context so nextTrack/prevTrack still work.
-async function playFromLibrary(id) {
-  const t = S.library.find(x => x.id === id);
-  if (!t) return;
+async function playFromLibrary(id, exact) {
+  const picked = S.library.find(x => x.id === id);
+  if (!picked) return;
+  const t = exact ? picked : resolveCleanTrack(picked);
   const handle = resolveHandle(t);
   if (!handle) { toast('Load the music folder first (📂)'); return; }
 
@@ -5224,7 +5226,8 @@ async function _playAtInner(idx, pl, t, handle, myToken) {
   const isBingo = pl.type==='bingo'||t.bingoFlag;
   const isTrivia = t.triviaFlag;
   const cues=getEffectiveCue(t.id);
-  const startTime = isTrivia ? (cues.triviaS||0) : isBingo ? (cues.bingo||0) : 0;
+  const listed = pl.tracks[idx];
+  const startTime = isTrivia ? (cues.triviaS||0) : isBingo ? (cues.bingo || (listed && listed.id !== t.id && getEffectiveCue(listed.id).bingo) || 0) : 0;
   const endTime = isTrivia ? (cues.triviaE||t.duration||0) : 0;
 
   S.track=t; S.trackIdx=idx;
@@ -6118,6 +6121,7 @@ function applySettings() {
   if(te){te.value=s.timer;document.getElementById('val-timer').textContent=s.timer?s.timer+'s':'Off';}
   document.getElementById('tog-bpm')?.classList.toggle('on',s.bpmMatch);
   document.getElementById('tog-cleanskip')?.classList.toggle('on',s.cleanSkip);
+  paintCleanToggle();
 
   // Display settings
   document.getElementById('tog-art')?.classList.toggle('on', s.artEnabled !== false);
