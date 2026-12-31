@@ -421,7 +421,7 @@ html,body{scrollbar-width:thin!important;scrollbar-color:#c9a84c transparent!imp
           <input type="checkbox" id="f-classic-bingo" style="display:none">
           <div class="form-hint cf-typehint" id="bingo-type-hint"></div>
           <div class="form-group"><label class="form-label">Genre Tags (Separate With Commas)</label><input class="form-input" type="text" id="f-genre"></div>
-          <label class="cf-check"><input type="checkbox" id="f-full-catalog"> &#9733; I Have Every Song In My Catalog</label>
+          <label class="cf-check"><input type="checkbox" id="f-full-catalog"> &#9733; I Have Every Song In My Catalog<span id="f-full-auto" hidden>&nbsp;(Set By The Vault)</span></label>
           <div class="form-group" style="margin-top:12px"><label class="form-label">Description</label><textarea class="form-input" id="f-vm-description" rows="4" style="resize:vertical;width:100%"></textarea></div>
         </section>
         <div class="cf-side">
@@ -1070,6 +1070,8 @@ function populateVaultSelect(selected) {
 }
 function vaultSelectChanged() {
   var el = document.getElementById('f-vault-list'), lab = document.getElementById('song-count-label'); if (!el || !lab) return;
+  var auto = !!el.value && el.value !== '__new__' && document.getElementById('f-bingo-type').value !== 'themed';
+  document.getElementById('f-full-catalog').disabled = auto; document.getElementById('f-full-auto').hidden = !auto;
   var legacy = (document.getElementById('f-songs').value || '').split('\n').map(function(x){return x.trim();}).filter(Boolean).length;
   var v = el.value, msg = '', color = 'var(--text3)';
   if (v === '__new__') {
