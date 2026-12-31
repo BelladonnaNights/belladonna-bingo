@@ -1360,7 +1360,7 @@ function buildFilterPills() {
   var pills = ['All'].concat(allGenres);
   document.getElementById('filter-pills').innerHTML = pills.map(function(g) {
     var val = g === 'All' ? 'all' : g;
-    return '<button class="pill' + (activeFilter === val ? ' active' : '') + '" onclick="setFilter(\'' + val + '\')">' + g + '</button>';
+    return '<button class="pill' + (activeFilter === val ? ' active' : '') + '" data-f="' + esc(val).replace(/"/g,'&quot;') + '" onclick="setFilter(this.dataset.f)">' + esc(g) + '</button>';
   }).join('');
 }
 function setFilter(val) { activeFilter = val; buildFilterPills(); renderGrid(); labelFilterToggle(); }
