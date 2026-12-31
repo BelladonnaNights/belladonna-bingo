@@ -462,6 +462,7 @@ html, body {
   color:var(--gold2); border:1px solid rgba(201,168,76,0.3);
   border-radius:3px; padding:1px 4px; margin-left:4px; flex-shrink:0;
 }
+.x-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#ff4d4d; margin-right:6px; flex-shrink:0; vertical-align:middle; }
 /* Dirty / Clean switch: the bright word and the knob show which is on; the green light means Clean */
 .cd-switch { display:flex; align-items:center; gap:8px; padding:6px 12px; background:transparent; border:1px solid var(--border2); border-radius:99px; cursor:pointer; font-family:var(--font-heading); font-size:11px; letter-spacing:.1em; text-transform:uppercase; white-space:nowrap; }
 .cd-word { color:var(--text2); opacity:.45; }
@@ -4124,7 +4125,7 @@ function renderRow(t, displayIdx, origIdx) {
     'data-orig-idx="' + i + '" data-display-idx="' + displayIdx + '" onclick="' + onclickAttr + '" ondblclick="' + ondblclickAttr + '" style="user-select:none">' +
     '<div class="t-num" data-drag-handle="1">' + (expandBtn || numCell) + '</div>' +
     '<div class="t-art">' + (t.artUrl ? '<img src="' + t.artUrl + '" loading="lazy">' : '<div class="t-art-ph">♪</div>') + '</div>' +
-    '<div class="t-title-cell">' + esc(t.title || t.filename || 'Unknown') + '</div>' +
+    '<div class="t-title-cell">' + dirtyDot(t) + esc(t.title || t.filename || 'Unknown') + '</div>' +
     '<div class="t-artist-cell">' + esc(t.artist || '') + '</div>' +
     '<div class="t-album">' + esc(t.album || '') + '</div>' +
     '<div class="t-bpm">' + (t.bpm ? Math.round(t.bpm) : '—') + '</div>' +
@@ -4928,6 +4929,10 @@ function libRowCueDots(trackId) {
 // S.cleanPairs maps explicit track id → clean library track.
 
 const DIRTY_TAG = /[\(\[]\s*e\s*[\)\]]|[\(\[][^\)\]]*\b(explicit|dirty)\b[^\)\]]*[\)\]]/i;
+// The (E) can be in the song's title or only in its file name
+const isDirtyTrack = t => DIRTY_TAG.test(t?.title || '') || DIRTY_TAG.test(t?.filename || '');
+// Red dot: the switch is on Clean but the copy that would play is the explicit one
+const dirtyDot = t => (t && cleanOn() && isDirtyTrack(resolveCleanTrack(t))) ? '<span class="x-dot" title="Explicit version \u2014 no clean copy"></span>' : '';
 function normBaseTitle(title) {
   return (title||'')
     .replace(/[\(\[]\s*e\s*[\)\]]/gi, '')
@@ -4942,12 +4947,12 @@ function buildCleanPairs() {
   const keyOf = t => normBaseTitle(t.title) + '|' + (t.artist||'').toLowerCase().replace(/[^a-z0-9]/g,'');
   const cleanByKey = new Map();
   S.library.forEach(t => {
-    if (DIRTY_TAG.test(t.title||'')) return;
+    if (isDirtyTrack(t)) return;
     const key = keyOf(t);
     if (!cleanByKey.has(key)) cleanByKey.set(key, t);
   });
   S.library.forEach(t => {
-    if (!DIRTY_TAG.test(t.title||'')) return;
+    if (!isDirtyTrack(t)) return;
     const clean = cleanByKey.get(keyOf(t));
     if (!clean) return;
     S.cleanPairs.set(t.id, clean);
@@ -4975,7 +4980,14 @@ function toggleCleanMode() {
   S.settings.cleanOn = !cleanOn();
   paintCleanToggle();
   if (db && S.user) { try { db.ref('player/users/' + S.user.username + '/settings/playback/cleanOn').set(S.settings.cleanOn); } catch (e) {} }
-  if (S.currentPL) renderTrackList();
+  if (S.currentPL) { renderTrackList(); renderUpNext(); }
+  renderLibrary();
+  if (S.track) paintNowTitle(S.track);
+}
+
+function paintNowTitle(t) {
+  const el = document.getElementById('np-title');
+  el.innerHTML = (cleanOn() && isDirtyTrack(t) ? '<span class="x-dot" title="Explicit version"></span>' : '') + esc(t.title || t.filename || '');
 }
 
 // Expand/collapse a clean version sub-row. Persists in _expandedCleanRows
@@ -5027,7 +5039,7 @@ function renderLibrary() {
         '<div class="track-row'+(isRowSelected('library',t.id)?' selected':'')+'" onclick="selectRow(\'library\',\''+t.id+'\',this)" ondblclick="playFromLibrary(\''+t.id+'\')">' +
           '<div class="t-num">'+expandBtn+'</div>' +
           '<div class="t-art">'+(t.artUrl?'<img src="'+t.artUrl+'" loading="lazy">':'<div class="t-art-ph">♪</div>')+'</div>' +
-          '<div class="t-title-cell" style="display:flex;align-items:center;gap:4px;">'+esc(t.title||t.filename||'')+libRowCueDots(t.id)+'</div>' +
+          '<div class="t-title-cell" style="display:flex;align-items:center;gap:4px;">'+dirtyDot(t)+esc(t.title||t.filename||'')+libRowCueDots(t.id)+'</div>' +
           '<div class="t-artist-cell">'+esc(t.artist||'')+'</div>' +
           '<div class="t-album">'+esc(t.album||'—')+'</div>' +
           '<div class="t-bpm">'+(t.bpm?Math.round(t.bpm):'—')+'</div>' +
@@ -5552,7 +5564,7 @@ function renderUpNext() {
         ${t.artUrl ? `<img src="${t.artUrl}" style="width:100%;height:100%;object-fit:cover;">` : '<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:12px;opacity:0.2;">♪</div>'}
       </div>
       <div style="min-width:0;flex:1;">
-        <div style="font-family:var(--font-heading);font-size:11px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.03em;">${esc(t.title||t.filename||'')}</div>
+        <div style="font-family:var(--font-heading);font-size:11px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.03em;">${dirtyDot(t)}${esc(t.title||t.filename||'')}</div>
         <div style="font-size:11px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:var(--serif);font-style:italic;">${esc(t.artist||'')}</div>
       </div>
     </div>`).join('');
@@ -5784,7 +5796,7 @@ function updatePlayBtn() { document.getElementById('btn-play').innerHTML=S.isPla
 
 function updateNowPlaying(t, isBingo, isTrivia) {
   // Bottom bar
-  document.getElementById('np-title').textContent=t.title||t.filename;
+  paintNowTitle(t);
   document.getElementById('np-artist').textContent=t.artist||'Unknown Artist';
   const artEl=document.getElementById('np-art');
   artEl.innerHTML=t.artUrl?`<img src="${t.artUrl}">`:'<div class="np-art-ph">♪</div>';
