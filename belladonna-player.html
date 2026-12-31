@@ -2118,7 +2118,7 @@ html.p-narrow .np-right{display:none}
               <div id="pl-meta" class="pl-meta" style="margin-top:4px;"></div>
             </div>
             <div class="pl-controls" id="pl-controls" style="display:none;">
-              <button type="button" class="cd-switch on" id="btn-clean-toggle" role="switch" aria-checked="true" aria-label="Clean versions" onclick="toggleCleanMode()"><span class="cd-word cd-dirty">Dirty</span><span class="cd-track"><span class="cd-knob"></span></span><span class="cd-word cd-clean">Clean</span><span class="cd-light"></span></button>
+              <button type="button" class="cd-switch" id="btn-clean-toggle" role="switch" aria-checked="false" aria-label="Clean versions" onclick="toggleCleanMode()"><span class="cd-word cd-dirty">Dirty</span><span class="cd-track"><span class="cd-knob"></span></span><span class="cd-word cd-clean">Clean</span><span class="cd-light"></span></button>
               <button class="btn-sm" id="btn-bb-pl-reshuffle" onclick="bbPLReshuffle()" style="display:none;">⇄ Reshuffle</button>
               <button class="btn-sm" id="btn-bb-pl-play" onclick="bbPLPlay()" style="display:none;">▶ Play shuffled</button>
               <button class="btn-sm" id="btn-shuffle" onclick="toggleShuffle()">⇄ Shuffle</button>
@@ -4956,7 +4956,7 @@ function buildCleanPairs() {
   console.log('[Clean pairs] Found', S.cleanPairs.size, 'dirty↔clean pairs');
 }
 
-const cleanOn = () => S.settings.cleanOn !== false;   // Clean unless this host has switched to Dirty
+const cleanOn = () => S.settings.cleanOn === true;   // Dirty unless this host has switched to Clean
 
 // Returns the track to actually play: the copy that matches the switch, when you own it
 function resolveCleanTrack(t) {
